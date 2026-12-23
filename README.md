@@ -25,6 +25,17 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## OpenAPI and web clients
+
+The generated OpenAPI document is available at `/openapi.json`, and the
+interactive Swagger UI is available at `/docs`. Browser clients can read the
+document from the configured web origins; add any additional origins to
+`CORS_ORIGINS` as a comma-separated list of HTTP(S) origins.
+
+The document includes the HTTP bearer/JWT security scheme (`BearerAuth`). Mark
+protected controllers or routes with `@ApiBearerAuth('BearerAuth')` so Swagger
+and generated clients know when to send the access token.
+
 ## Project setup
 
 ```bash
