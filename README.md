@@ -36,6 +36,14 @@ The document includes the HTTP bearer/JWT security scheme (`BearerAuth`). Mark
 protected controllers or routes with `@ApiBearerAuth('BearerAuth')` so Swagger
 and generated clients know when to send the access token.
 
+## Required environment
+
+The API requires `MONGODB_URI` and `JWT_SECRET` to start. Account registration
+also needs `RESEND_API_KEY`; `RESEND_API_BASE_URL`, `EMAIL_FROM`, and
+`APP_LINK_BASE_URL` have defaults. Add web origins not already allowed by the
+API to `CORS_ORIGINS` as a comma-separated list. Keep secrets in the runtime
+environment or an uncommitted `.env` file.
+
 ## Project setup
 
 ```bash

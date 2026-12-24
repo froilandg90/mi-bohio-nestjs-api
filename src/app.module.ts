@@ -1,7 +1,13 @@
 import { Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { MobileAppVersionModule } from './modules/mobile-app-version/mobile-app-version.module.js';
+import { AppConfigModule } from './shared/infrastructure/config/app-config.module.js';
+import { DatabaseModule } from './shared/infrastructure/database/database.module.js';
+import { DomainExceptionFilter } from './shared/infrastructure/http/filters/domain-exception.filter.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -15,8 +21,18 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'mibohio-api',
     }),
+    AppConfigModule,
+    DatabaseModule,
+    MobileAppVersionModule,
+    AuthModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_FILTER,
+      useClass: DomainExceptionFilter,
+    },
+  ],
 })
 export class AppModule {}

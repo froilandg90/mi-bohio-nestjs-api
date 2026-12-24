@@ -4,6 +4,33 @@
 
 ---
 
+## Estado de implementación
+
+> Actualizado el **2026-12-23**. El alcance de la iteración fue implementar los cinco endpoints marcados como completos; los demás contratos de este plan siguen pendientes aunque algunas capacidades internas ya estén preparadas.
+
+| Endpoint / capacidad | Estado | Implementación / observación |
+| --- | --- | --- |
+| `GET /mobile/app-version?platform=android\|ios` | ✅ Implementado | `MobileAppVersionModule`, colección `mobile_app_version_policies`, validación de plataforma, `Cache-Control: no-store`; omite datos administrativos. |
+| `POST /auth/register` | ✅ Implementado | Normaliza email, conserva espacios de contraseña, crea usuario FREE no verificado, OTP de 15 minutos, correo Resend, bcrypt y JWT. |
+| `POST /auth/login` | ✅ Implementado | Búsqueda case-insensitive, comparación bcrypt dummy al no encontrar usuario, respuestas `404`/`401` y JWT HS256 de 1 día. |
+| `GET /auth/verification` | ✅ Implementado | Acepta sesiones no verificadas; devuelve el estado actual de `users.isActive` y vencimiento de OTP vigente. |
+| `GET /users/profile` | ✅ Implementado | JWT verificado requerido, respuesta compatible, actualización de estado de suscripción y capacidades de publicación desde `catalog_plans`. |
+| `CatalogModule` — lectura interna de capacidades | ✅ Slice interno | Provee el lookup usado por el perfil; los cuatro endpoints HTTP de catálogo siguen pendientes. |
+| Resto de Auth, Users, catálogos, créditos y notificaciones | ⏳ Pendiente | Ver el inventario de etapas al final de este plan. |
+
+**Base compartida lista parcialmente:** Configuración Zod y Mongo, conexión Mongoose con `autoIndex: false`, `DomainError`/filtro HTTP, `MongoId`, validación Zod, decoradores de autenticación, guard JWT legado y CORS/OpenAPI. No se implementó aún `HealthModule`.
+
+**Verificación de esta iteración:** `npm run lint`, `npm test` (**14 archivos, 28 tests**, incluyendo integración de adaptadores contra MongoDB en memoria), `npm run test:e2e` (**7 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
+
+### Pendiente inmediato
+
+- Auth: `GET /auth/me`, `POST /auth/verification-otp`, `POST /users/validate-otp`, `POST /users/reset-password`, `POST /users/change-password`.
+- Users: `PATCH /users/profile`, suscripción, FCM, borrado de cuenta y puentes HTML de enlaces profundos.
+- Implementar los cuatro endpoints HTTP de `catalog`; completar `credits` y `notifications`.
+- Completar health/readiness y la suite de paridad integral descrita en las etapas 1, 3, 4 y 7.
+
+---
+
 ## 1. Instrucciones Obligatorias para el Agente Implementador
 
 Antes de escribir cualquier línea de código:
@@ -955,6 +982,8 @@ Validar al arranque con `@nestjs/config` + Zod:
 ## 9. Secuencia de Ejecución Paso a Paso (Orden de Implementación)
 
 Ejecuta la implementación en estas **8 etapas incrementales**, verificando compilación y tests al cierre de cada una:
+
+> Estado tras la iteración del 2026-12-23: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **slice interno de capacidades completo, rutas públicas pendientes**; etapa 4 **pendiente**; etapa 5 **parcial (perfil de lectura y agregado User)**; etapa 6 **parcial (login, registro, estado OTP y guard)**; etapa 7 **parcial (e2e de los cinco endpoints solicitados)**; etapa 8 **verificada para el alcance implementado**, no para la fase completa.
 
 ### Etapa 1 — Dependencias Base y Shared Kernel (`src/shared/`)
 1. Instalar paquetes necesarios:
