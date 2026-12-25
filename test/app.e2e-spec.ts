@@ -25,6 +25,9 @@ import {
   CatalogPlanOrmEntity,
 } from '../src/modules/catalog/infrastructure/adapters/out/persistence/entities/catalog-plan.schema.js';
 import {
+  CatalogLocationOrmEntity,
+} from '../src/modules/catalog/infrastructure/adapters/out/persistence/entities/catalog-location.schema.js';
+import {
   NotificationDeliveryOrmEntity,
 } from '../src/modules/notifications/infrastructure/adapters/out/persistence/entities/notification-delivery.schema.js';
 import {
@@ -59,6 +62,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
   let notificationDeliveryModel: Model<NotificationDeliveryOrmEntity>;
   let searchPreferenceModel: Model<SearchPreferenceOrmEntity>;
   let catalogPlanModel: Model<CatalogPlanOrmEntity>;
+  let catalogLocationModel: Model<CatalogLocationOrmEntity>;
   let versionModel: Model<AppVersionPolicyOrmEntity>;
   let verificationTokenModel: Model<VerificationTokenOrmEntity>;
   let registeredUserId: string;
@@ -97,6 +101,9 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     );
     catalogPlanModel = app.get<Model<CatalogPlanOrmEntity>>(
       getModelToken(CatalogPlanOrmEntity.name),
+    );
+    catalogLocationModel = app.get<Model<CatalogLocationOrmEntity>>(
+      getModelToken(CatalogLocationOrmEntity.name),
     );
     versionModel = app.get<Model<AppVersionPolicyOrmEntity>>(
       getModelToken(AppVersionPolicyOrmEntity.name),
@@ -159,6 +166,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       '/auth/verification': { get: expect.any(Object) },
       '/auth/register': { post: expect.any(Object) },
       '/auth/login': { post: expect.any(Object) },
+      '/catalog/locations': { get: expect.any(Object) },
       '/catalog/plans': { get: expect.any(Object) },
       '/users/profile': {
         get: expect.any(Object),
@@ -300,6 +308,84 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       error: 'Unprocessable Entity',
     });
     await catalogPlanModel.deleteOne({ _id: invalidPlan._id });
+  });
+
+  it('lists catalog locations with exact province and case-insensitive town filters', async () => {
+    await catalogLocationModel.create([
+      {
+        province: 'La Habana',
+        order: 2,
+        towns: [
+          { name: 'Playa', divisions: ['Miramar', 'Siboney'] },
+          { name: 'Centro Habana' },
+        ],
+      },
+      {
+        province: 'Matanzas (Norte)',
+        order: 1,
+        towns: [
+          { name: 'Varadero', divisions: ['Centro'] },
+          { name: 'Cárdenas', divisions: [] },
+        ],
+      },
+      {
+        province: 'Matanzas X Norte',
+        order: 1,
+        towns: [{ name: 'Varadero', divisions: ['Otra zona'] }],
+      },
+    ]);
+
+    const allLocations = await request(app.getHttpServer())
+      .get('/catalog/locations')
+      .expect(200);
+    expect(allLocations.body).toEqual({
+      data: [
+        {
+          province: 'Matanzas (Norte)',
+          towns: [
+            { name: 'Varadero', divisions: ['Centro'] },
+            { name: 'Cárdenas', divisions: [] },
+          ],
+        },
+        {
+          province: 'Matanzas X Norte',
+          towns: [{ name: 'Varadero', divisions: ['Otra zona'] }],
+        },
+        {
+          province: 'La Habana',
+          towns: [
+            { name: 'Playa', divisions: ['Miramar', 'Siboney'] },
+            { name: 'Centro Habana', divisions: [] },
+          ],
+        },
+      ],
+    });
+
+    const exactProvince = await request(app.getHttpServer())
+      .get('/catalog/locations')
+      .query({ province: 'MATANZAS (NORTE)' })
+      .expect(200);
+    expect(exactProvince.body.data).toHaveLength(1);
+    expect(exactProvince.body.data[0].province).toBe('Matanzas (Norte)');
+
+    const matchingTown = await request(app.getHttpServer())
+      .get('/catalog/locations')
+      .query({ town: '  pLaYa ' })
+      .expect(200);
+    expect(matchingTown.body).toEqual({
+      data: [
+        {
+          province: 'La Habana',
+          towns: [{ name: 'Playa', divisions: ['Miramar', 'Siboney'] }],
+        },
+      ],
+    });
+
+    const missingTown = await request(app.getHttpServer())
+      .get('/catalog/locations')
+      .query({ town: 'No existe' })
+      .expect(200);
+    expect(missingTown.body).toEqual({ data: [] });
   });
 
   it('lists public dwellings with the mobile popular/recent filters and pagination', async () => {
