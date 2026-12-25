@@ -1,12 +1,12 @@
-# Plan de Implementación — Fase 1: Arranque de la App Móvil, Autenticación y Cuenta de Usuario
+# Plan de Implementación — Fase 1: Arranque Móvil, Anuncios Públicos, Autenticación y Cuenta
 
-> **Propósito de este documento:** Especificación técnica completa y autocontenida para que un agente implementador construya en `mi_bohio_nestjs_api` todos los servicios requeridos cuando un usuario abre la aplicación móvil (`mi_bohio_mobile`), restaura o inicia sesión, crea y verifica su cuenta, recupera/cambia su contraseña y gestiona los datos de su cuenta ("Mi Cuenta" y "Datos Personales"), garantizando **100 % de compatibilidad de contratos HTTP, JWT y MongoDB** con la plataforma actualmente en producción (`mi_bohio_deno_api`).
+> **Propósito de este documento:** Especificación técnica completa y autocontenida para que un agente implementador construya en `mi_bohio_nestjs_api` los servicios requeridos cuando un usuario abre la aplicación móvil (`mi_bohio_mobile`), consulta el feed inicial de anuncios, restaura o inicia sesión, crea y verifica su cuenta, recupera/cambia su contraseña y gestiona los datos de su cuenta ("Mi Cuenta" y "Datos Personales"), garantizando **100 % de compatibilidad de contratos HTTP, JWT y MongoDB** con la plataforma actualmente en producción (`mi_bohio_deno_api`).
 
 ---
 
 ## Estado de implementación
 
-> Actualizado el **2026-12-23**. El alcance de la iteración fue implementar los cinco endpoints marcados como completos; los demás contratos de este plan siguen pendientes aunque algunas capacidades internas ya estén preparadas.
+> Actualizado el **2026-12-24**. El alcance implementado incluye el feed público de anuncios que consume la pantalla inicial, además de los cinco endpoints originales marcados como completos.
 
 | Endpoint / capacidad | Estado | Implementación / observación |
 | --- | --- | --- |
@@ -15,19 +15,21 @@
 | `POST /auth/login` | ✅ Implementado | Búsqueda case-insensitive, comparación bcrypt dummy al no encontrar usuario, respuestas `404`/`401` y JWT HS256 de 1 día. |
 | `GET /auth/verification` | ✅ Implementado | Acepta sesiones no verificadas; devuelve el estado actual de `users.isActive` y vencimiento de OTP vigente. |
 | `GET /users/profile` | ✅ Implementado | JWT verificado requerido, respuesta compatible, actualización de estado de suscripción y capacidades de publicación desde `catalog_plans`. |
+| `GET /dwellings/list` | ✅ Implementado | Feed público paginado; soporta filtros de anuncios, incluidos `popular=true` y `recent=true` usados por la app, y conserva la forma de respuesta y presentación de imágenes del contrato Deno. |
 | `CatalogModule` — lectura interna de capacidades | ✅ Slice interno | Provee el lookup usado por el perfil; los cuatro endpoints HTTP de catálogo siguen pendientes. |
-| Resto de Auth, Users, catálogos, créditos y notificaciones | ⏳ Pendiente | Ver el inventario de etapas al final de este plan. |
+| Resto de Auth, Users, catálogos, créditos, notificaciones e Inmuebles | ⏳ Pendiente | Ver el inventario de etapas al final de este plan. El listado público es solo el slice necesario para continuar el flujo inicial; las demás rutas de Inmuebles siguen fuera de esta fase. |
 
 **Base compartida lista parcialmente:** Configuración Zod y Mongo, conexión Mongoose con `autoIndex: false`, `DomainError`/filtro HTTP, `MongoId`, validación Zod, decoradores de autenticación, guard JWT legado y CORS/OpenAPI. No se implementó aún `HealthModule`.
 
-**Verificación de esta iteración:** `npm run lint`, `npm test` (**14 archivos, 28 tests**, incluyendo integración de adaptadores contra MongoDB en memoria), `npm run test:e2e` (**7 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
+**Verificación de esta iteración:** `npm run lint`, `npm test` (**18 archivos, 35 tests**), `npm run test:e2e` (**8 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
 
 ### Pendiente inmediato
 
 - Auth: `GET /auth/me`, `POST /auth/verification-otp`, `POST /users/validate-otp`, `POST /users/reset-password`, `POST /users/change-password`.
 - Users: `PATCH /users/profile`, suscripción, FCM, borrado de cuenta y puentes HTML de enlaces profundos.
 - Implementar los cuatro endpoints HTTP de `catalog`; completar `credits` y `notifications`.
-- Completar health/readiness y la suite de paridad integral descrita en las etapas 1, 3, 4 y 7.
+- El slice `GET /dwellings/list` ya está implementado; las otras operaciones de Inmuebles se mantienen en la fase posterior correspondiente.
+- Completar health/readiness y la suite de paridad integral descrita en las etapas 1, 4, 5 y 8.
 
 ---
 
@@ -76,7 +78,9 @@ Al instanciar `MultiProviderBloc` y montar `MyApp`, la app dispara automáticame
      - `GET /notifications/deliveries`
      - `GET /users/subscription` -> al terminar sincroniza el token FCM del dispositivo llamando a `POST /users/fcm-token` (si permisos push autorizados) o `DELETE /users/fcm-token` (si no autorizados y había token previo).
      - `GET /notifications/search-preferences`
-6. *(Fuera de esta Fase 1 — Fase Inmuebles)*: `Dashboard` dispara `GET /dwellings/list?page=1&limit=3&popular=true` y `GET /dwellings/list?page=1&limit=3`.
+6. **Feed inicial de anuncios (slice de lectura incluido en esta Fase 1)**:
+   - Al entrar al flujo principal, `PopularBloc` llama a `GET /dwellings/list?page=1&limit=3&popular=true` y `RecientsBloc` a `GET /dwellings/list?page=1&limit=3&recent=true`.
+   - El listado es público y devuelve paginación `{ data, total, totalPages, currentPage }`; las operaciones de detalle, escritura, likes y administración de anuncios permanecen en la fase posterior de Inmuebles.
 
 ### 2.2 Flujos de Cuenta de Usuario y Autenticación
 
@@ -124,7 +128,7 @@ El nuevo API se conectará **a la misma base de datos MongoDB** (`MONGODB_URI`) 
 | `credit_accounts` | `credits` | `_id: ObjectId` | **`userId: String`** (`unique`) | `balanceCredits: Number` (entero ≥ 0) |
 | `searchpreferences` | `notifications` | `_id: ObjectId` | **`userId: String`** | Preferencias de alertas por usuario |
 | `notification_deliveries` | `notifications` | `_id: ObjectId` | **`userId: String`** | Historial de entregas; orden `{ createdAt: -1 }` |
-| `dwellings` *(solo limpieza en Fase 1)* | *(futuro `dwellings`)* | `_id: ObjectId` | **`"user.id": String`** | `details[].external_id` contiene `public_id` de Cloudinary a destruir al eliminar cuenta |
+| `dwellings` *(lectura de feed en Fase 1; demás rutas en fase posterior)* | `dwellings` | `_id: ObjectId` | **`"user.id": String`** | `details[].external_id` se presenta como `public_id`; conservar campos heredados y filtros del feed |
 | `dwellinglikes` *(solo limpieza en Fase 1)* | *(futuro `dwellings`)* | `_id: ObjectId` | **`userId: ObjectId`**, `dwellingId: ObjectId` | Al borrar cuenta, decrementar `likesCount` en `dwellings` ajenos antes de borrar likes |
 | `dwellingviews` *(solo limpieza en Fase 1)* | *(futuro `dwellings`)* | `_id: ObjectId` | **`userId: ObjectId`**, `dwellingId: ObjectId` | Limpiar vistas del usuario al borrar cuenta |
 | `contactmessages` *(solo limpieza en Fase 1)* | *(futuro `contact`)* | `_id: ObjectId` | **`"user.id": String`** | Limpiar mensajes al borrar cuenta |
@@ -219,6 +223,22 @@ src/
     │   │               ├── mongoose-catalog-repository.adapter.ts
     │   │               └── entities/catalog.schemas.ts
     │   └── catalog.module.ts
+    │
+    ├── dwellings/                                   # Slice de Fase 1: listado público de lectura
+    │   ├── domain/entities/dwelling-listing.entity.ts
+    │   ├── application/
+    │   │   ├── ports/out/dwelling-listing-repository.port.ts
+    │   │   └── use-cases/list-public-dwellings.use-case.ts
+    │   ├── infrastructure/
+    │   │   └── adapters/
+    │   │       ├── in/http/
+    │   │       │   ├── dwellings.controller.ts
+    │   │       │   └── dto/dwelling-list-query.schema.ts
+    │   │       └── out/persistence/
+    │   │           ├── mongoose-dwelling-listing-repository.adapter.ts
+    │   │           ├── entities/dwelling.schema.ts
+    │   │           └── mappers/dwelling-listing-persistence.mapper.ts
+    │   └── dwellings.module.ts
     │
     ├── credits/                                     # Slice de Fase 1 (lectura y validación de saldo)
     │   ├── domain/
@@ -356,6 +376,7 @@ AuthModule ──────► UsersModule ──────► CatalogModule
                        └─────────────► NotificationsModule
 
 MobileAppVersionModule (independiente)
+DwellingsModule (independiente en este slice de lectura)
 ```
 
 - **Cero dependencias circulares (`forwardRef` prohibido)**.
@@ -449,7 +470,7 @@ Habilita CORS permitiendo:
 
 ---
 
-## 6. Contratos HTTP Exhaustivos (24 Endpoints a Implementar)
+## 6. Contratos HTTP Exhaustivos (25 Endpoints a Implementar)
 
 > **ATENCIÓN A `@HttpCode` EN NESTJS:** En NestJS `@Post()` devuelve `201` por defecto. Cinco endpoints `POST` heredados devuelven **`200`** y están marcados explícitamente con `@HttpCode(200)` abajo. No omitas el decorador.
 
@@ -910,6 +931,56 @@ Habilita CORS permitiendo:
 
 ---
 
+### 6.7 Módulo `dwellings` — Slice Público de Lectura para el Inicio (1 endpoint)
+
+#### 25. `GET /dwellings/list`
+- **Acceso**: `@Public()`; el feed inicial no requiere JWT.
+- **Uso en Flutter**: `PopularBloc` consume `?page=1&limit=3&popular=true`; `RecientsBloc` consume `?page=1&limit=3&recent=true`.
+- **Query (`Zod`)**:
+  - `page`: entero `>= 1`, default `1`.
+  - `limit`: entero `>= 1`, default `3`.
+  - `popular`, `recent`: `"true"` / `"false"` opcionales.
+  - `search`, `listingType` (`venta|permuta|ambas`), `price`, `currency`, `provinces` (CSV), `floor`, `amountBedRoom`, `garage`, `telephone`, `internet`, `cesspool`, `yard`, `voltage`, `porch` y `categories` (CSV), opcionales.
+- **Filtros compatibles con Deno**:
+  - Solo anuncios con `publicationStatus` `ACTIVE` o ausente/null, y `activeUntil` ausente/null o `>= now`.
+  - `recent=true` limita `createdAt` a los últimos 7 días; `popular` aplica el booleano exacto.
+  - `search` usa búsqueda Mongo `$text` solo si el valor recortado tiene más de 2 caracteres.
+  - `listingType=ambas` incluye `venta`, `permuta` y `ambas`; `venta` y `permuta` incluyen además anuncios `ambas`.
+  - `price` funciona como máximo inclusivo; `provinces` compara provincia completa sin distinguir mayúsculas; valores `floor` / `amountBedRoom` desde 4 buscan 4 o más.
+  - `garage`, `yard` y `porch` filtran `details[].place`; las otras características consultan `features`; `voltage=true` corresponde a `features.meter === "110-220v"`.
+- **Paginación**: consulta `dwellings`, calcula el total con los mismos filtros y aplica `skip=(page-1)*limit` / `limit`. Respuesta:
+  ```json
+  {
+    "data": [
+      {
+        "id": "66f000000000000000000001",
+        "location": { "address": "Calle 1", "division": "Centro", "town": "Playa", "province": "La Habana" },
+        "contact": { "name": "Froilán", "phone": "+5350000000", "phones": ["+5350000000"] },
+        "contacts": [{ "name": "Froilán", "phone": "+5350000000", "phones": ["+5350000000"] }],
+        "details": [{ "place": "Sala", "url": "https://images.example/sala.jpg", "public_id": "mibohio/sala" }],
+        "features": { "category": "casa", "floor": 1 },
+        "listingType": "venta",
+        "user": { "id": "66f000000000000000000002", "name": "Propietario", "email": "owner@example.com" },
+        "price": 25000,
+        "currency": "CUP",
+        "likesCount": 0,
+        "popular": true,
+        "publicationStatus": "ACTIVE",
+        "source": "M’Bohio",
+        "link": "",
+        "viewsCount": 0
+      }
+    ],
+    "total": 1,
+    "totalPages": 1,
+    "currentPage": 1
+  }
+  ```
+- **Presentación heredada**: convierte `_id` a `id`; normaliza `contact`/`contacts`; usa `CUP` por defecto salvo `permuta`, `ACTIVE` si falta `publicationStatus`, y cero para contadores ausentes. En `details`, no expone `external_id`; lo presenta como `public_id`.
+- **Límite de esta fase**: este slice no incluye `my-dwellings`, detalle, likes, reportes, elegibilidad, creación/edición/borrado ni uploads; siguen en la fase posterior de Inmuebles.
+
+---
+
 ## 7. Análisis de Problemas Actuales y Mejoras Arquitectónicas / de Seguridad
 
 ### 7.1 Mejoras 100 % Compatibles (APLICAR YA en esta implementación)
@@ -981,9 +1052,9 @@ Validar al arranque con `@nestjs/config` + Zod:
 
 ## 9. Secuencia de Ejecución Paso a Paso (Orden de Implementación)
 
-Ejecuta la implementación en estas **8 etapas incrementales**, verificando compilación y tests al cierre de cada una:
+Ejecuta la implementación en estas **9 etapas incrementales**, verificando compilación y tests al cierre de cada una:
 
-> Estado tras la iteración del 2026-12-23: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **slice interno de capacidades completo, rutas públicas pendientes**; etapa 4 **pendiente**; etapa 5 **parcial (perfil de lectura y agregado User)**; etapa 6 **parcial (login, registro, estado OTP y guard)**; etapa 7 **parcial (e2e de los cinco endpoints solicitados)**; etapa 8 **verificada para el alcance implementado**, no para la fase completa.
+> Estado actualizado el 2026-12-24: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (listado público de anuncios)**; etapa 4 **slice interno de capacidades completo, rutas públicas pendientes**; etapa 5 **pendiente**; etapa 6 **parcial (perfil de lectura y agregado User)**; etapa 7 **parcial (login, registro, estado OTP y guard)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
 
 ### Etapa 1 — Dependencias Base y Shared Kernel (`src/shared/`)
 1. Instalar paquetes necesarios:
@@ -996,37 +1067,43 @@ Ejecuta la implementación en estas **8 etapas incrementales**, verificando comp
 2. Implementar `GetAppVersionPolicyUseCase`, adaptador Mongoose sobre `mobile_app_version_policies` y controlador `GET /mobile/app-version` con `Cache-Control: no-store`.
 3. Tests unitarios de dominio/use-case + test e2e de política inexistente (`enabled: false`), deshabilitada y activa (verificando ausencia de `updatedBy`).
 
-### Etapa 3 — Módulo `catalog`
+### Etapa 3 — Módulo `dwellings` (slice de lectura pública)
+1. Implementar `DwellingListing` y `DwellingListingPersistenceMapper` para rehidratar anuncios existentes y conservar la presentación heredada de contactos, valores por defecto y `details[].external_id -> public_id`.
+2. Implementar el puerto, `ListPublicDwellingsUseCase`, adaptador Mongoose de solo lectura sobre `dwellings` y `GET /dwellings/list` público.
+3. Validar `page`/`limit` con defaults `1`/`3`; mantener filtros Deno `popular`, `recent`, búsqueda, tipo, precio, provincia, características y categorías; limitar resultados a anuncios activos y no vencidos.
+4. Tests de dominio/use-case/filtros y e2e para los feeds popular/reciente, paginación, exclusión de anuncios inactivos/vencidos y validación de query. No incluir en esta etapa detalle ni operaciones de escritura.
+
+### Etapa 4 — Módulo `catalog`
 1. Implementar entidades puras y reglas de `publicationAllowance` / `planCodeForSubscription`.
 2. Implementar los 4 casos de uso públicos + `GetPlanPublicationCapabilitiesUseCase` (exportado en `CatalogModule`).
 3. Implementar adaptador Mongoose con caché corta opcional (60 s) y `CatalogController` (`currencies`, `locations`, `roof-options`, `plans`).
 4. Tests unitarios + e2e validando ordenamiento, filtrado de `enabled` en `roof-options` (y NO filtrado en `currencies`), `divisions: []` por defecto, exclusión de `ADMIN` oculto y omisión de `price`/`currency` en `plans`.
 
-### Etapa 4 — Módulos `credits` (slice de lectura) y `notifications` (slice de lectura + limpieza)
+### Etapa 5 — Módulos `credits` (slice de lectura) y `notifications` (slice de lectura + limpieza)
 1. Implementar `CreditsModule` con `GET /me/credit-account` (`{ balanceCredits }`, `0` por defecto) y casos de uso exportados para consultar/eliminar cuenta en cero.
 2. Implementar `NotificationsModule` con `GET /notifications/deliveries` (`createdAt: -1`, `withoutNulls`), `GET /notifications/search-preferences` (`createdAt: 1`, derivación `EXPIRED` sin escritura, `notificationWindows` por defecto, `withoutNulls`) y `DeleteUserNotificationDataUseCase` exportado.
 3. Tests unitarios y de integración/e2e para ambos módulos.
 
-### Etapa 5 — Módulo `users`
+### Etapa 6 — Módulo `users`
 1. Implementar agregado `User` y `UserSubscription` en `domain/` con toda la máquina de estados de `refreshSubscriptionState()` (`FREE` cada 30 días, `ADMIN` auto-renovable cada mes salvo `CANCELED`, caída de `PAID`/`DESTACADO` vencido a `FREE` preservando `ads`).
 2. Implementar los casos de uso de perfil, suscripción, FCM tokens, borrado de cuenta en cascada y casos de uso internos exportados para `AuthModule`.
 3. Implementar adaptadores Mongoose (`users`), adaptadores ACL hacia `CatalogModule`, `CreditsModule` y `NotificationsModule`, helper de destrucción en Cloudinary y controladores (`UsersController` + `UserRedirectsController`).
 4. Tests unitarios exhaustivos de `User.refreshSubscriptionState` y `DeleteUserAccountUseCase` + tests de integración/e2e (incluyendo `PATCH /users/profile` ignorando `""`, `409` por créditos > 0 y cascada completa con mock HTTP local de Cloudinary).
 
-### Etapa 6 — Módulo `auth` y `JwtAuthGuard` Global
+### Etapa 7 — Módulo `auth` y `JwtAuthGuard` Global
 1. Implementar entidades `VerificationToken` y `PasswordResetToken`, errores de dominio (`EmailNotVerified` -> 403, `InvalidCredentials` -> 401, etc.).
 2. Implementar los 8 casos de uso (`login`, `register`, `me`, `verification`, `verification-otp`, `validate-otp`, `reset-password`, `change-password` dual).
 3. Implementar `JoseTokenServiceAdapter` (`HS256`, `1d`, compatibilidad con tokens sin `verified`), `BcryptPasswordHasherAdapter` (con `dummyVerify`), `EmailTemplateRenderer` + `ResendAuthEmailAdapter`, repositorios Mongoose (`verificationtokens`, `passwordresettokens`), `JwtAuthGuard` (`APP_GUARD`), `AuthController` y `UserCredentialsController`.
 4. Configurar `@nestjs/throttler` con límites diferenciados para rutas públicas de autenticación/OTP.
 
-### Etapa 7 — Suite E2E de Paridad de Arranque Móvil
+### Etapa 8 — Suite E2E de Paridad de Arranque Móvil
 Crear tests e2e con Supertest + MongoDB aislado por fichero + servidores HTTP locales simulando Resend y Cloudinary que verifiquen extremo a extremo:
-1. **Simulación completa de arranque frío móvil**: `GET /mobile/app-version`, `GET /catalog/*`, sesión heredada sin claim `verified` -> `GET /auth/verification`, sesión con `verified: false` recibiendo `403 { error: "EmailNotVerified" }` en `/users/subscription`, `/notifications/deliveries`, `/notifications/search-preferences` y `/users/fcm-token`, mientras `/auth/me` y `/auth/verification` responden `200`.
+1. **Simulación completa de arranque frío móvil**: `GET /mobile/app-version`, `GET /catalog/*`, feeds popular/reciente de `GET /dwellings/list`, sesión heredada sin claim `verified` -> `GET /auth/verification`, sesión con `verified: false` recibiendo `403 { error: "EmailNotVerified" }` en `/users/subscription`, `/notifications/deliveries`, `/notifications/search-preferences` y `/users/fcm-token`, mientras `/auth/me` y `/auth/verification` responden `200`.
 2. **Ciclo completo de registro -> correo OTP -> `GET /users/verify-redirect` -> `POST /users/validate-otp` -> nuevo JWT verificado -> `GET /users/profile` -> `PATCH /users/profile` -> `GET /me/credit-account`**.
 3. **Ciclo completo de contraseñas**: `POST /users/reset-password` (case-insensitive, captura enlace en Resend mock), `POST /users/change-password` por token (inexistente `404`, expirado `400`, válido `200`, reuso `404`) y `POST /users/change-password` autenticado (`400` sin actual, `401` actual incorrecta, `200` válida + login exitoso).
 4. **Borrado de cuenta**: bloqueo `409` con `balanceCredits > 0` y éxito `200` con `balanceCredits == 0` verificando destrucción en Cloudinary mock, descuento de `likesCount` en anuncios ajenos y limpieza de todas las colecciones.
 
-### Etapa 8 — Verificación Final de Calidad y Reglas Hexagonales
+### Etapa 9 — Verificación Final de Calidad y Reglas Hexagonales
 Antes de dar por terminada la implementación, ejecutar y comprobar que todo pasa en verde:
 - Auditoría de imports: ningún archivo en `src/**/domain/**` importa `@nestjs/*`, `mongoose` o `zod`; ningún archivo en `src/**/application/**` importa `HttpException`, `mongoose`, `express` ni archivos de `infrastructure/`.
 - `npm run lint`

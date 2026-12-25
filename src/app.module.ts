@@ -4,6 +4,7 @@ import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { DwellingsModule } from './modules/dwellings/dwellings.module.js';
 import { MobileAppVersionModule } from './modules/mobile-app-version/mobile-app-version.module.js';
 import { AppConfigModule } from './shared/infrastructure/config/app-config.module.js';
 import { DatabaseModule } from './shared/infrastructure/database/database.module.js';
@@ -25,6 +26,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     DatabaseModule,
     MobileAppVersionModule,
     AuthModule,
+    DwellingsModule,
   ],
   controllers: [AppController],
   providers: [

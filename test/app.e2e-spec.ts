@@ -18,9 +18,12 @@ import {
 import {
   UserOrmEntity,
 } from '../src/modules/users/infrastructure/adapters/out/persistence/entities/user.schema.js';
+import {
+  DwellingOrmEntity,
+} from '../src/modules/dwellings/infrastructure/adapters/out/persistence/entities/dwelling.schema.js';
 import { configureApp } from '../src/shared/infrastructure/http/configure-app.js';
 
-describe('Startup, auth and account HTTP contracts (e2e)', () => {
+describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)', () => {
   const jwtSecret = 'legacy-compatible-test-secret';
   const originalEnvironment = {
     NODE_ENV: process.env.NODE_ENV,
@@ -43,6 +46,7 @@ describe('Startup, auth and account HTTP contracts (e2e)', () => {
   let server: MongoMemoryServer;
   let app: INestApplication<App>;
   let userModel: Model<UserOrmEntity>;
+  let dwellingModel: Model<DwellingOrmEntity>;
   let versionModel: Model<AppVersionPolicyOrmEntity>;
   let verificationTokenModel: Model<VerificationTokenOrmEntity>;
   let registeredUserId: string;
@@ -69,6 +73,9 @@ describe('Startup, auth and account HTTP contracts (e2e)', () => {
 
     userModel = app.get<Model<UserOrmEntity>>(
       getModelToken(UserOrmEntity.name),
+    );
+    dwellingModel = app.get<Model<DwellingOrmEntity>>(
+      getModelToken(DwellingOrmEntity.name),
     );
     versionModel = app.get<Model<AppVersionPolicyOrmEntity>>(
       getModelToken(AppVersionPolicyOrmEntity.name),
@@ -132,6 +139,7 @@ describe('Startup, auth and account HTTP contracts (e2e)', () => {
       '/auth/register': { post: expect.any(Object) },
       '/auth/login': { post: expect.any(Object) },
       '/users/profile': { get: expect.any(Object) },
+      '/dwellings/list': { get: expect.any(Object) },
     });
   });
 
@@ -171,6 +179,97 @@ describe('Startup, auth and account HTTP contracts (e2e)', () => {
       .get('/mobile/app-version?platform=windows')
       .expect(400);
     expect(invalid.body).toMatchObject({
+      statusCode: 400,
+      error: 'Bad Request',
+    });
+  });
+
+  it('lists public dwellings with the mobile popular/recent filters and pagination', async () => {
+    const now = new Date();
+    const activeUntil = new Date(now.getTime() + 86_400_000);
+    await dwellingModel.create([
+      dwellingFixture({
+        popular: true,
+        publicationStatus: 'ACTIVE',
+        activeUntil,
+        details: [
+          {
+            place: 'Sala',
+            amount: 1,
+            external_id: 'mibohio/listing-image',
+            url: 'https://images.example/listing-image.jpg',
+          },
+        ],
+      }),
+      dwellingFixture({
+        popular: false,
+        publicationStatus: 'ACTIVE',
+        activeUntil,
+      }),
+      dwellingFixture({
+        popular: false,
+      }),
+      dwellingFixture({
+        popular: true,
+        publicationStatus: 'INACTIVE',
+      }),
+      dwellingFixture({
+        popular: true,
+        publicationStatus: 'ACTIVE',
+        activeUntil: new Date(now.getTime() - 1_000),
+      }),
+    ]);
+
+    const popular = await request(app.getHttpServer())
+      .get('/dwellings/list?page=1&limit=3&popular=true')
+      .expect(200);
+    expect(popular.body).toMatchObject({
+      total: 1,
+      totalPages: 1,
+      currentPage: 1,
+      data: [
+        {
+          location: { province: 'La Habana' },
+          contact: { name: 'Contacto de prueba' },
+          contacts: [{ name: 'Contacto de prueba', phones: ['+5350000000'] }],
+          details: [
+            {
+              place: 'Sala',
+              public_id: 'mibohio/listing-image',
+            },
+          ],
+          listingType: 'venta',
+          currency: 'CUP',
+          popular: true,
+          publicationStatus: 'ACTIVE',
+        },
+      ],
+    });
+    expect(popular.body.data[0].details[0]).not.toHaveProperty('external_id');
+
+    const recent = await request(app.getHttpServer())
+      .get('/dwellings/list?page=1&limit=2&recent=true')
+      .expect(200);
+    expect(recent.body).toMatchObject({
+      total: 3,
+      totalPages: 2,
+      currentPage: 1,
+    });
+
+    const secondPage = await request(app.getHttpServer())
+      .get('/dwellings/list?page=2&limit=2')
+      .expect(200);
+    expect(secondPage.body).toMatchObject({
+      total: 3,
+      totalPages: 2,
+      currentPage: 2,
+    });
+    expect(secondPage.body.data).toHaveLength(1);
+
+    const invalidPage = await request(app.getHttpServer())
+      .get('/dwellings/list?page=0')
+      .expect(400);
+    expect(invalidPage.body).toMatchObject({
       statusCode: 400,
       error: 'Bad Request',
     });
@@ -313,6 +412,45 @@ describe('Startup, auth and account HTTP contracts (e2e)', () => {
     });
   });
 });
+
+function dwellingFixture(
+  overrides: Partial<DwellingOrmEntity>,
+): Partial<DwellingOrmEntity> {
+  return {
+    location: {
+      address: 'Calle 1',
+      division: 'Centro',
+      town: 'Playa',
+      province: 'La Habana',
+    },
+    contact: { name: 'Contacto de prueba', phone: '+5350000000' },
+    contacts: [
+      { name: 'Contacto de prueba', phones: ['+5350000000'] },
+    ],
+    details: [],
+    features: {
+      category: 'casa',
+      floor: 1,
+      cesspool: false,
+      meter: '110-220v',
+      telephone: false,
+      internet: false,
+    },
+    listingType: 'venta',
+    user: {
+      id: '66f000000000000000000099',
+      name: 'Propietario',
+      email: 'owner@example.com',
+    },
+    price: 25000,
+    popular: false,
+    likesCount: 0,
+    viewsCount: 0,
+    source: 'M’Bohio',
+    link: '',
+    ...overrides,
+  };
+}
 
 function restoreEnvironment(
   name: string,
