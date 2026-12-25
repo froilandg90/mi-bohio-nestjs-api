@@ -6,7 +6,7 @@
 
 ## Estado de implementación
 
-> Actualizado el **2026-12-24**. El alcance implementado incluye el feed público de anuncios que consume la pantalla inicial, además de los cinco endpoints originales marcados como completos.
+> Actualizado el **2026-12-24**. Hay **9 de los 25 endpoints implementados** y **16 pendientes**: esta iteración completa los endpoints de suscripción y lectura de notificaciones.
 
 | Endpoint / capacidad | Estado | Implementación / observación |
 | --- | --- | --- |
@@ -15,19 +15,22 @@
 | `POST /auth/login` | ✅ Implementado | Búsqueda case-insensitive, comparación bcrypt dummy al no encontrar usuario, respuestas `404`/`401` y JWT HS256 de 1 día. |
 | `GET /auth/verification` | ✅ Implementado | Acepta sesiones no verificadas; devuelve el estado actual de `users.isActive` y vencimiento de OTP vigente. |
 | `GET /users/profile` | ✅ Implementado | JWT verificado requerido, respuesta compatible, actualización de estado de suscripción y capacidades de publicación desde `catalog_plans`. |
+| `GET /users/subscription` | ✅ Implementado | JWT verificado requerido; comparte la proyección del perfil, refresca y persiste cambios de estado de suscripción. |
 | `GET /dwellings/list` | ✅ Implementado | Feed público paginado; soporta filtros de anuncios, incluidos `popular=true` y `recent=true` usados por la app, y conserva la forma de respuesta y presentación de imágenes del contrato Deno. |
+| `GET /notifications/deliveries` | ✅ Implementado | JWT verificado requerido; filtra por `userId`, ordena `createdAt: -1`, mapea `_id -> id` y omite valores `null`. |
+| `GET /notifications/search-preferences` | ✅ Implementado | JWT verificado requerido; filtra por `userId`, ordena `createdAt: 1`, deriva `EXPIRED` sin escribir y aplica defaults/`withoutNulls`. |
 | `CatalogModule` — lectura interna de capacidades | ✅ Slice interno | Provee el lookup usado por el perfil; los cuatro endpoints HTTP de catálogo siguen pendientes. |
-| Resto de Auth, Users, catálogos, créditos, notificaciones e Inmuebles | ⏳ Pendiente | Ver el inventario de etapas al final de este plan. El listado público es solo el slice necesario para continuar el flujo inicial; las demás rutas de Inmuebles siguen fuera de esta fase. |
+| Resto de Auth, Users, catálogos, créditos, notificaciones e Inmuebles | ⏳ Pendiente | Ver el inventario de etapas al final de este plan. Los slices de lectura indicados arriba no completan las demás operaciones de esos módulos; las otras rutas de Inmuebles siguen fuera de esta fase. |
 
 **Base compartida lista parcialmente:** Configuración Zod y Mongo, conexión Mongoose con `autoIndex: false`, `DomainError`/filtro HTTP, `MongoId`, validación Zod, decoradores de autenticación, guard JWT legado y CORS/OpenAPI. No se implementó aún `HealthModule`.
 
-**Verificación de esta iteración:** `npm run lint`, `npm test` (**18 archivos, 35 tests**), `npm run test:e2e` (**8 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
+**Verificación de esta iteración:** `npm run lint`, `npm test` (**21 archivos, 41 tests**), `npm run test:e2e` (**9 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
 
 ### Pendiente inmediato
 
 - Auth: `GET /auth/me`, `POST /auth/verification-otp`, `POST /users/validate-otp`, `POST /users/reset-password`, `POST /users/change-password`.
-- Users: `PATCH /users/profile`, suscripción, FCM, borrado de cuenta y puentes HTML de enlaces profundos.
-- Implementar los cuatro endpoints HTTP de `catalog`; completar `credits` y `notifications`.
+- Users: `PATCH /users/profile`, registro/eliminación de FCM, borrado de cuenta y puentes HTML de enlaces profundos.
+- Implementar los cuatro endpoints HTTP de `catalog`; completar `credits` y las operaciones pendientes de `notifications` (solo los dos GET de lectura están implementados).
 - El slice `GET /dwellings/list` ya está implementado; las otras operaciones de Inmuebles se mantienen en la fase posterior correspondiente.
 - Completar health/readiness y la suite de paridad integral descrita en las etapas 1, 4, 5 y 8.
 
@@ -470,7 +473,7 @@ Habilita CORS permitiendo:
 
 ---
 
-## 6. Contratos HTTP Exhaustivos (25 Endpoints a Implementar)
+## 6. Contratos HTTP Exhaustivos (25 Endpoints Planificados: 9 Implementados y 16 Pendientes)
 
 > **ATENCIÓN A `@HttpCode` EN NESTJS:** En NestJS `@Post()` devuelve `201` por defecto. Cinco endpoints `POST` heredados devuelven **`200`** y están marcados explícitamente con `@HttpCode(200)` abajo. No omitas el decorador.
 
@@ -1054,7 +1057,7 @@ Validar al arranque con `@nestjs/config` + Zod:
 
 Ejecuta la implementación en estas **9 etapas incrementales**, verificando compilación y tests al cierre de cada una:
 
-> Estado actualizado el 2026-12-24: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (listado público de anuncios)**; etapa 4 **slice interno de capacidades completo, rutas públicas pendientes**; etapa 5 **pendiente**; etapa 6 **parcial (perfil de lectura y agregado User)**; etapa 7 **parcial (login, registro, estado OTP y guard)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
+> Estado actualizado el 2026-12-24: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (listado público de anuncios)**; etapa 4 **slice interno de capacidades completo, rutas públicas pendientes**; etapa 5 **parcial (GET de notificaciones implementados; créditos y limpieza pendientes)**; etapa 6 **parcial (perfil, suscripción y agregado User; restantes operaciones pendientes)**; etapa 7 **parcial (login, registro, estado OTP y guard)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
 
 ### Etapa 1 — Dependencias Base y Shared Kernel (`src/shared/`)
 1. Instalar paquetes necesarios:

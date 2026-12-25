@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import { Types, type Model } from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { SignJWT } from 'jose';
 import request from 'supertest';
@@ -21,6 +21,12 @@ import {
 import {
   DwellingOrmEntity,
 } from '../src/modules/dwellings/infrastructure/adapters/out/persistence/entities/dwelling.schema.js';
+import {
+  NotificationDeliveryOrmEntity,
+} from '../src/modules/notifications/infrastructure/adapters/out/persistence/entities/notification-delivery.schema.js';
+import {
+  SearchPreferenceOrmEntity,
+} from '../src/modules/notifications/infrastructure/adapters/out/persistence/entities/search-preference.schema.js';
 import { configureApp } from '../src/shared/infrastructure/http/configure-app.js';
 
 describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)', () => {
@@ -47,6 +53,8 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
   let app: INestApplication<App>;
   let userModel: Model<UserOrmEntity>;
   let dwellingModel: Model<DwellingOrmEntity>;
+  let notificationDeliveryModel: Model<NotificationDeliveryOrmEntity>;
+  let searchPreferenceModel: Model<SearchPreferenceOrmEntity>;
   let versionModel: Model<AppVersionPolicyOrmEntity>;
   let verificationTokenModel: Model<VerificationTokenOrmEntity>;
   let registeredUserId: string;
@@ -76,6 +84,12 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     );
     dwellingModel = app.get<Model<DwellingOrmEntity>>(
       getModelToken(DwellingOrmEntity.name),
+    );
+    notificationDeliveryModel = app.get<Model<NotificationDeliveryOrmEntity>>(
+      getModelToken(NotificationDeliveryOrmEntity.name),
+    );
+    searchPreferenceModel = app.get<Model<SearchPreferenceOrmEntity>>(
+      getModelToken(SearchPreferenceOrmEntity.name),
     );
     versionModel = app.get<Model<AppVersionPolicyOrmEntity>>(
       getModelToken(AppVersionPolicyOrmEntity.name),
@@ -139,6 +153,9 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       '/auth/register': { post: expect.any(Object) },
       '/auth/login': { post: expect.any(Object) },
       '/users/profile': { get: expect.any(Object) },
+      '/users/subscription': { get: expect.any(Object) },
+      '/notifications/deliveries': { get: expect.any(Object) },
+      '/notifications/search-preferences': { get: expect.any(Object) },
       '/dwellings/list': { get: expect.any(Object) },
     });
   });
@@ -348,6 +365,28 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       statusCode: 403,
     });
 
+    await request(app.getHttpServer())
+      .get('/users/subscription')
+      .set('Authorization', `Bearer ${login.body.access_token as string}`)
+      .expect(403)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({ error: 'EmailNotVerified' }),
+      );
+    await request(app.getHttpServer())
+      .get('/notifications/deliveries')
+      .set('Authorization', `Bearer ${login.body.access_token as string}`)
+      .expect(403)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({ error: 'EmailNotVerified' }),
+      );
+    await request(app.getHttpServer())
+      .get('/notifications/search-preferences')
+      .set('Authorization', `Bearer ${login.body.access_token as string}`)
+      .expect(403)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({ error: 'EmailNotVerified' }),
+      );
+
     await request(app.getHttpServer()).get('/auth/verification').expect(401);
   });
 
@@ -387,6 +426,133 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     });
     expect(response.body).not.toHaveProperty('password');
     expect(response.body).not.toHaveProperty('passwordHash');
+
+    const subscription = await request(app.getHttpServer())
+      .get('/users/subscription')
+      .set('Authorization', `Bearer ${legacyToken}`)
+      .expect(200);
+    expect(subscription.body).toEqual(response.body.subscription);
+  });
+
+  it('lists authenticated notification data with sorted order and read-only compatibility projections', async () => {
+    await request(app.getHttpServer())
+      .get('/users/subscription')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/notifications/deliveries')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/notifications/search-preferences')
+      .expect(401);
+
+    const legacyToken = await createLegacyToken(registeredUserId, jwtSecret);
+    const olderDeliveryDate = new Date('2026-12-01T10:00:00.000Z');
+    const newerDeliveryDate = new Date('2026-12-02T10:00:00.000Z');
+    const olderDelivery = newNotificationId();
+    const newerDelivery = newNotificationId();
+
+    await notificationDeliveryModel.create([
+      {
+        _id: olderDelivery,
+        userId: registeredUserId,
+        createdAt: olderDeliveryDate,
+        status: 'SENT',
+        readAt: null,
+        failureReason: null,
+        dwellings: [{ dwellingId: 'dwelling-1', title: null }],
+      },
+      {
+        _id: newerDelivery,
+        userId: registeredUserId,
+        createdAt: newerDeliveryDate,
+        status: 'SENT',
+      },
+      {
+        userId: '66f000000000000000000099',
+        createdAt: newerDeliveryDate,
+        status: 'OTHER_USER',
+      },
+    ]);
+
+    const deliveries = await request(app.getHttpServer())
+      .get('/notifications/deliveries')
+      .set('Authorization', `Bearer ${legacyToken}`)
+      .expect(200);
+    expect(deliveries.body.data).toHaveLength(2);
+    expect(deliveries.body.data[0]).toMatchObject({
+      id: newerDelivery.toString(),
+      userId: registeredUserId,
+      status: 'SENT',
+    });
+    expect(deliveries.body.data[1]).toMatchObject({
+      id: olderDelivery.toString(),
+      dwellings: [{ dwellingId: 'dwelling-1' }],
+    });
+    expect(deliveries.body.data[1]).not.toHaveProperty('_id');
+    expect(deliveries.body.data[1]).not.toHaveProperty('readAt');
+    expect(deliveries.body.data[1]).not.toHaveProperty('failureReason');
+    expect(deliveries.body.data[1].dwellings[0]).not.toHaveProperty('title');
+
+    const olderPreferenceDate = new Date('2026-12-01T10:00:00.000Z');
+    const expiredPreferenceId = newNotificationId();
+    const futurePreferenceId = newNotificationId();
+    await searchPreferenceModel.create([
+      {
+        _id: expiredPreferenceId,
+        userId: registeredUserId,
+        createdAt: olderPreferenceDate,
+        status: 'ACTIVE',
+        paidExpiresAt: new Date('2026-12-02T00:00:00.000Z'),
+        notificationWindows: [],
+        provinces: null,
+        towns: null,
+        categories: null,
+        maxPrice: null,
+      },
+      {
+        _id: futurePreferenceId,
+        userId: registeredUserId,
+        createdAt: new Date('2026-12-03T10:00:00.000Z'),
+        status: 'PAUSED',
+        paidExpiresAt: new Date('2026-12-04T00:00:00.000Z'),
+        notificationWindows: 'invalid',
+      },
+      {
+        userId: '66f000000000000000000099',
+        createdAt: olderPreferenceDate,
+        status: 'OTHER_USER',
+      },
+    ]);
+
+    const preferences = await request(app.getHttpServer())
+      .get('/notifications/search-preferences')
+      .set('Authorization', `Bearer ${legacyToken}`)
+      .expect(200);
+    expect(preferences.body.data).toHaveLength(2);
+    expect(preferences.body.data[0]).toMatchObject({
+      id: expiredPreferenceId.toString(),
+      status: 'EXPIRED',
+      provinces: [],
+      towns: [],
+      categories: [],
+      notificationWindows: [
+        { period: 'MORNING', startTime: '01:00', endTime: '11:59' },
+      ],
+    });
+    expect(preferences.body.data[0]).not.toHaveProperty('maxPrice');
+    expect(preferences.body.data[0]).not.toHaveProperty('_id');
+    expect(preferences.body.data[1]).toMatchObject({
+      id: futurePreferenceId.toString(),
+      status: 'PAUSED',
+      notificationWindows: [
+        { period: 'MORNING', startTime: '01:00', endTime: '11:59' },
+      ],
+    });
+    const storedExpiredPreference = await searchPreferenceModel
+      .findById(expiredPreferenceId)
+      .lean()
+      .exec();
+    expect(storedExpiredPreference?.status).toBe('ACTIVE');
   });
 
   it('rejects duplicate registrations and invalid credentials with compatible statuses', async () => {
@@ -461,4 +627,23 @@ function restoreEnvironment(
   } else {
     process.env[name] = value;
   }
+}
+
+function newNotificationId(): import('mongoose').Types.ObjectId {
+  return new Types.ObjectId();
+}
+
+async function createLegacyToken(
+  userId: string,
+  jwtSecret: string,
+): Promise<string> {
+  return new SignJWT({
+    email: 'test.user@example.com',
+    username: '',
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(userId)
+    .setIssuedAt()
+    .setExpirationTime('1d')
+    .sign(new TextEncoder().encode(jwtSecret));
 }

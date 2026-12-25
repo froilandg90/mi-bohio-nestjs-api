@@ -1,20 +1,26 @@
 import { Controller, Get } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { GetUserProfileUseCase } from '../../../../application/use-cases/get-user-profile.use-case.js';
+import { GetUserSubscriptionUseCase } from '../../../../application/use-cases/get-user-subscription.use-case.js';
 import type { AuthenticatedUser } from '../../../../../auth/domain/value-objects/authenticated-user.vo.js';
 import { CurrentUser } from '../../../../../../shared/infrastructure/http/decorators/current-user.decorator.js';
 import { UserProfileHttpDto } from './dto/user-profile.http-dto.js';
+import { UserSubscriptionHttpDto } from './dto/user-subscription.http-dto.js';
 
 @ApiTags('users')
 @Controller('users')
 export class UsersController {
-  constructor(private readonly getUserProfile: GetUserProfileUseCase) {}
+  constructor(
+    private readonly getUserProfile: GetUserProfileUseCase,
+    private readonly getUserSubscription: GetUserSubscriptionUseCase,
+  ) {}
 
   @Get('profile')
   @ApiBearerAuth('BearerAuth')
@@ -27,5 +33,21 @@ export class UsersController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<UserProfileHttpDto> {
     return this.getUserProfile.execute(user.id);
+  }
+
+  @Get('subscription')
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'Obtener la suscripción del usuario autenticado' })
+  @ApiOkResponse({ type: UserSubscriptionHttpDto })
+  @ApiUnauthorizedResponse({
+    description: 'Token ausente o inválido.',
+  })
+  @ApiForbiddenResponse({
+    description: 'El correo electrónico del usuario no está verificado.',
+  })
+  getSubscription(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<UserSubscriptionHttpDto> {
+    return this.getUserSubscription.execute(user.id);
   }
 }
