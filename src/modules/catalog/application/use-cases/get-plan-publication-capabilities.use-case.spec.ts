@@ -9,6 +9,7 @@ describe('GetPlanPublicationCapabilitiesUseCase', () => {
   const findPublicationAllowance =
     vi.fn<CatalogPlanRepositoryPort['findPublicationAllowance']>();
   const repository: CatalogPlanRepositoryPort = {
+    findVisiblePlans: vi.fn(),
     findPublicationAllowance,
   };
   const config: PlanPublicationConfigPort = {

@@ -9,8 +9,8 @@ import type {
 } from '../ports/out/catalog-plan-repository.port.js';
 import {
   CatalogPlanNotFoundError,
-  InvalidPublicationAllowanceError,
 } from '../../domain/errors/catalog.errors.js';
+import { resolvePublicationAllowance } from '../../domain/services/publication-allowance.policy.js';
 
 @Injectable()
 export class GetPlanPublicationCapabilitiesUseCase {
@@ -34,21 +34,10 @@ export class GetPlanPublicationCapabilitiesUseCase {
       throw new CatalogPlanNotFoundError(catalogPlan);
     }
 
-    const storedIncluded = catalogPlanDetails.included;
-    let included: number | null;
-    if (storedIncluded === null) {
-      included = null;
-    } else if (storedIncluded === undefined) {
-      included =
-        catalogPlan === 'ADMIN' ? null : catalogPlan === 'FREE' ? 1 : 4;
-    } else if (
-      Number.isInteger(storedIncluded) &&
-      storedIncluded >= 1
-    ) {
-      included = storedIncluded;
-    } else {
-      throw new InvalidPublicationAllowanceError(catalogPlan);
-    }
+    const included = resolvePublicationAllowance(
+      catalogPlan,
+      catalogPlanDetails.included,
+    );
 
     if (catalogPlan !== 'FREE') {
       return { included };

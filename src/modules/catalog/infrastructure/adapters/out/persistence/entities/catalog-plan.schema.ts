@@ -16,6 +16,8 @@ export class CatalogPlanOrmEntity {
       included?: number | null;
     };
   };
+
+  [key: string]: unknown;
 }
 
 export const CatalogPlanSchema =

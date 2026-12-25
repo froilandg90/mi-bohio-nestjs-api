@@ -22,6 +22,9 @@ import {
   DwellingOrmEntity,
 } from '../src/modules/dwellings/infrastructure/adapters/out/persistence/entities/dwelling.schema.js';
 import {
+  CatalogPlanOrmEntity,
+} from '../src/modules/catalog/infrastructure/adapters/out/persistence/entities/catalog-plan.schema.js';
+import {
   NotificationDeliveryOrmEntity,
 } from '../src/modules/notifications/infrastructure/adapters/out/persistence/entities/notification-delivery.schema.js';
 import {
@@ -55,6 +58,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
   let dwellingModel: Model<DwellingOrmEntity>;
   let notificationDeliveryModel: Model<NotificationDeliveryOrmEntity>;
   let searchPreferenceModel: Model<SearchPreferenceOrmEntity>;
+  let catalogPlanModel: Model<CatalogPlanOrmEntity>;
   let versionModel: Model<AppVersionPolicyOrmEntity>;
   let verificationTokenModel: Model<VerificationTokenOrmEntity>;
   let registeredUserId: string;
@@ -91,6 +95,9 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     searchPreferenceModel = app.get<Model<SearchPreferenceOrmEntity>>(
       getModelToken(SearchPreferenceOrmEntity.name),
     );
+    catalogPlanModel = app.get<Model<CatalogPlanOrmEntity>>(
+      getModelToken(CatalogPlanOrmEntity.name),
+    );
     versionModel = app.get<Model<AppVersionPolicyOrmEntity>>(
       getModelToken(AppVersionPolicyOrmEntity.name),
     );
@@ -113,7 +120,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
         email: 'admin@example.com',
       },
     });
-    await app.get(getModelToken('CatalogPlanOrmEntity')).create({
+    await catalogPlanModel.create({
       plan: 'FREE',
       capabilities: {
         publications: {
@@ -152,6 +159,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       '/auth/verification': { get: expect.any(Object) },
       '/auth/register': { post: expect.any(Object) },
       '/auth/login': { post: expect.any(Object) },
+      '/catalog/plans': { get: expect.any(Object) },
       '/users/profile': {
         get: expect.any(Object),
         patch: expect.any(Object),
@@ -202,6 +210,96 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       statusCode: 400,
       error: 'Bad Request',
     });
+  });
+
+  it('lists only visible catalog plans in order and omits plan prices', async () => {
+    await catalogPlanModel.create([
+      {
+        plan: 'PAID',
+        description: 'De pago',
+        advantages: ['Hasta 4 anuncios'],
+        visible: true,
+        order: 1,
+        price: 20,
+        currency: 'USD',
+        publicationAllowance: 4,
+        capabilities: {
+          publications: { included: 4 },
+          notificationBlocks: { price: 25, currency: 'CUP' },
+        },
+      },
+      {
+        plan: 'FREE',
+        description: 'Gratis',
+        advantages: ['Publicar 1 anuncio'],
+        visible: true,
+        order: 1,
+        price: 0,
+        currency: 'CUP',
+        capabilities: { publications: {} },
+      },
+      {
+        plan: 'ADMIN',
+        description: 'Oculto',
+        visible: false,
+        order: 0,
+        capabilities: { publications: { included: null } },
+      },
+    ]);
+
+    const response = await request(app.getHttpServer())
+      .get('/catalog/plans')
+      .expect(200);
+
+    expect(response.body.data).toHaveLength(2);
+    expect(response.body.data).toMatchObject([
+      {
+        plan: 'FREE',
+        description: 'Gratis',
+        advantages: ['Publicar 1 anuncio'],
+        visible: true,
+        capabilities: {
+          publications: {
+            included: 1,
+            unlimited: false,
+            periodDays: 30,
+            visibleWindowDays: 15,
+          },
+        },
+      },
+      {
+        plan: 'PAID',
+        description: 'De pago',
+        advantages: ['Hasta 4 anuncios'],
+        visible: true,
+        publicationAllowance: 4,
+        capabilities: {
+          publications: { included: 4, unlimited: false },
+          notificationBlocks: { price: 25, currency: 'CUP' },
+        },
+      },
+    ]);
+    expect(response.body.data[0]).not.toHaveProperty('_id');
+    expect(response.body.data[0]).not.toHaveProperty('price');
+    expect(response.body.data[0]).not.toHaveProperty('currency');
+    expect(response.body.data[1]).not.toHaveProperty('price');
+    expect(response.body.data[1]).not.toHaveProperty('currency');
+    expect(response.body.data[1]).not.toHaveProperty('order');
+
+    const invalidPlan = await catalogPlanModel.create({
+      plan: 'INVALID',
+      visible: true,
+      order: 0,
+      capabilities: { publications: { included: 0 } },
+    });
+    const invalidAllowance = await request(app.getHttpServer())
+      .get('/catalog/plans')
+      .expect(422);
+    expect(invalidAllowance.body).toMatchObject({
+      message: 'Invalid publication allowance for plan INVALID',
+      error: 'Unprocessable Entity',
+    });
+    await catalogPlanModel.deleteOne({ _id: invalidPlan._id });
   });
 
   it('lists public dwellings with the mobile popular/recent filters and pagination', async () => {

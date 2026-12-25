@@ -6,6 +6,8 @@ import {
   PLAN_PUBLICATION_CONFIG_PORT,
 } from './application/ports/out/catalog-plan-repository.port.js';
 import { GetPlanPublicationCapabilitiesUseCase } from './application/use-cases/get-plan-publication-capabilities.use-case.js';
+import { ListVisibleCatalogPlansUseCase } from './application/use-cases/list-visible-catalog-plans.use-case.js';
+import { CatalogController } from './infrastructure/adapters/in/http/catalog.controller.js';
 import {
   CatalogPlanOrmEntity,
   CatalogPlanSchema,
@@ -18,8 +20,10 @@ import { MongooseCatalogPlanRepositoryAdapter } from './infrastructure/adapters/
       { name: CatalogPlanOrmEntity.name, schema: CatalogPlanSchema },
     ]),
   ],
+  controllers: [CatalogController],
   providers: [
     GetPlanPublicationCapabilitiesUseCase,
+    ListVisibleCatalogPlansUseCase,
     {
       provide: CATALOG_PLAN_REPOSITORY_PORT,
       useClass: MongooseCatalogPlanRepositoryAdapter,
