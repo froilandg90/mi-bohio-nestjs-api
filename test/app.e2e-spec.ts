@@ -152,7 +152,10 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       '/auth/verification': { get: expect.any(Object) },
       '/auth/register': { post: expect.any(Object) },
       '/auth/login': { post: expect.any(Object) },
-      '/users/profile': { get: expect.any(Object) },
+      '/users/profile': {
+        get: expect.any(Object),
+        patch: expect.any(Object),
+      },
       '/users/subscription': { get: expect.any(Object) },
       '/notifications/deliveries': { get: expect.any(Object) },
       '/notifications/search-preferences': { get: expect.any(Object) },
@@ -366,6 +369,15 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     });
 
     await request(app.getHttpServer())
+      .patch('/users/profile')
+      .set('Authorization', `Bearer ${login.body.access_token as string}`)
+      .send({ name: 'No permitido todavía' })
+      .expect(403)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({ error: 'EmailNotVerified' }),
+      );
+
+    await request(app.getHttpServer())
       .get('/users/subscription')
       .set('Authorization', `Bearer ${login.body.access_token as string}`)
       .expect(403)
@@ -432,6 +444,76 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       .set('Authorization', `Bearer ${legacyToken}`)
       .expect(200);
     expect(subscription.body).toEqual(response.body.subscription);
+  });
+
+  it('patches only allowed non-empty profile fields and returns the full updated profile', async () => {
+    const legacyToken = await createLegacyToken(registeredUserId, jwtSecret);
+    await userModel.updateOne(
+      { _id: registeredUserId },
+      {
+        $set: {
+          name: 'Nombre anterior',
+          surname: 'Apellido anterior',
+          phone: '+5350000000',
+          address: 'Dirección anterior',
+        },
+      },
+    );
+
+    await request(app.getHttpServer()).patch('/users/profile').expect(401);
+
+    const updated = await request(app.getHttpServer())
+      .patch('/users/profile')
+      .set('Authorization', `Bearer ${legacyToken}`)
+      .send({
+        name: 'Nombre actualizado',
+        surname: '',
+        phone: '',
+        address: 'Nueva dirección',
+        isActive: true,
+        subscription: { plan: 'ADMIN', status: 'ACTIVE' },
+      })
+      .expect(200);
+
+    expect(updated.body).toMatchObject({
+      id: registeredUserId,
+      name: 'Nombre actualizado',
+      surname: 'Apellido anterior',
+      phone: '+5350000000',
+      address: 'Nueva dirección',
+      isActive: false,
+      subscription: { plan: 'FREE' },
+    });
+    expect(updated.body).not.toHaveProperty('password');
+    expect(updated.body.subscription.plan).toBe('FREE');
+
+    const storedUser = await userModel.findById(registeredUserId).lean().exec();
+    expect(storedUser).toMatchObject({
+      name: 'Nombre actualizado',
+      surname: 'Apellido anterior',
+      phone: '+5350000000',
+      address: 'Nueva dirección',
+      isActive: false,
+      subscription: { plan: 'FREE' },
+    });
+
+    const emptyUpdate = await request(app.getHttpServer())
+      .patch('/users/profile')
+      .set('Authorization', `Bearer ${legacyToken}`)
+      .send({ name: '', surname: '', phone: '', address: '' })
+      .expect(200);
+    expect(emptyUpdate.body).toMatchObject({
+      name: 'Nombre actualizado',
+      surname: 'Apellido anterior',
+      phone: '+5350000000',
+      address: 'Nueva dirección',
+    });
+
+    await request(app.getHttpServer())
+      .patch('/users/profile')
+      .set('Authorization', `Bearer ${legacyToken}`)
+      .send({ phone: 123 })
+      .expect(400);
   });
 
   it('lists authenticated notification data with sorted order and read-only compatibility projections', async () => {

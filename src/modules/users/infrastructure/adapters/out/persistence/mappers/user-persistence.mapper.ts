@@ -5,6 +5,7 @@ import type {
   SubscriptionPlan,
   SubscriptionStatus,
   UserProps,
+  UserProfileUpdate,
   UserSubscription,
 } from '../../../../../domain/entities/user.entity.js';
 import type { UserOrmEntity } from '../entities/user.schema.js';
@@ -60,6 +61,12 @@ export class UserPersistenceMapper {
       fcmTokens: props.fcmTokens,
       subscription: props.subscription,
     };
+  }
+
+  static profileUpdateToPersistence(
+    changes: UserProfileUpdate,
+  ): Record<string, unknown> {
+    return { ...changes };
   }
 }
 

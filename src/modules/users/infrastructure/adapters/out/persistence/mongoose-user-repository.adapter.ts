@@ -4,6 +4,7 @@ import { Types, type Model } from 'mongoose';
 import { MongoId } from '../../../../../../shared/domain/value-objects/mongo-id.vo.js';
 import type { UserRepositoryPort } from '../../../../application/ports/out/user-repository.port.js';
 import { User } from '../../../../domain/entities/user.entity.js';
+import type { UserProfileUpdate } from '../../../../domain/entities/user.entity.js';
 import { UserAlreadyExistsError } from '../../../../domain/errors/user.errors.js';
 import { UserOrmEntity } from './entities/user.schema.js';
 import { UserPersistenceMapper } from './mappers/user-persistence.mapper.js';
@@ -79,6 +80,20 @@ export class MongooseUserRepositoryAdapter implements UserRepositoryPort {
         { $set: UserPersistenceMapper.toPersistence(user) },
       )
       .exec();
+  }
+
+  async updateProfile(
+    id: string,
+    changes: UserProfileUpdate,
+  ): Promise<boolean> {
+    const mongoId = MongoId.create(id);
+    const result = await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(mongoId.value) },
+        { $set: UserPersistenceMapper.profileUpdateToPersistence(changes) },
+      )
+      .exec();
+    return result.matchedCount > 0;
   }
 }
 

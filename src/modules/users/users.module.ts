@@ -4,6 +4,7 @@ import { CatalogModule } from '../catalog/catalog.module.js';
 import { PLAN_CAPABILITIES_LOOKUP_PORT } from './application/ports/out/plan-capabilities-lookup.port.js';
 import { GetUserProfileUseCase } from './application/use-cases/get-user-profile.use-case.js';
 import { GetUserSubscriptionUseCase } from './application/use-cases/get-user-subscription.use-case.js';
+import { UpdateUserProfileUseCase } from './application/use-cases/update-user-profile.use-case.js';
 import {
   CreateUnverifiedUserUseCase,
 } from './application/use-cases/create-unverified-user.use-case.js';
@@ -27,6 +28,7 @@ import { USER_REPOSITORY_PORT } from './application/ports/out/user-repository.po
   providers: [
     GetUserProfileUseCase,
     GetUserSubscriptionUseCase,
+    UpdateUserProfileUseCase,
     FindUserForAuthUseCase,
     FindUserByEmailForAuthUseCase,
     CreateUnverifiedUserUseCase,

@@ -31,6 +31,10 @@ export interface UserProps {
   subscription: UserSubscription;
 }
 
+export type UserProfileUpdate = Partial<
+  Pick<UserProps, 'name' | 'surname' | 'phone' | 'address'>
+>;
+
 export class User {
   private constructor(private props: UserProps) {}
 
@@ -98,6 +102,19 @@ export class User {
 
   get subscription(): UserSubscription {
     return User.copySubscription(this.props.subscription);
+  }
+
+  updateProfile(input: UserProfileUpdate): UserProfileUpdate {
+    const changes: UserProfileUpdate = {};
+    for (const field of ['name', 'surname', 'phone', 'address'] as const) {
+      const value = input[field];
+      if (value !== undefined && value !== '') {
+        changes[field] = value;
+      }
+    }
+
+    Object.assign(this.props, changes);
+    return changes;
   }
 
   refreshSubscriptionState(referenceDate: Date = new Date()): boolean {

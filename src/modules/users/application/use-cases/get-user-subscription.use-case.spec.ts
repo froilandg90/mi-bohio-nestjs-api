@@ -15,6 +15,7 @@ describe('GetUserSubscriptionUseCase', () => {
     findByEmail: vi.fn(),
     createUnverified: vi.fn(),
     save,
+    updateProfile: vi.fn(),
   };
   const planCapabilities: PlanCapabilitiesLookupPort = {
     getForSubscriptionPlan,

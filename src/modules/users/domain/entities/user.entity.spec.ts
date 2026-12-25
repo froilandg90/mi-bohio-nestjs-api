@@ -21,6 +21,39 @@ describe('User subscription state', () => {
     });
   });
 
+  it('updates only supplied non-empty profile fields', () => {
+    const user = User.reconstitute({
+      id: '66f000000000000000000005',
+      email: 'person@example.com',
+      name: 'Nombre anterior',
+      surname: 'Apellido anterior',
+      phone: '+5350000000',
+      address: 'Dirección anterior',
+      fcmTokens: [],
+      subscription: {
+        plan: 'FREE',
+        status: 'ACTIVE',
+        ads: [],
+      },
+    });
+
+    const changes = user.updateProfile({
+      name: '  Nombre nuevo  ',
+      surname: '',
+      phone: undefined,
+      address: ' ',
+    });
+
+    expect(changes).toEqual({
+      name: '  Nombre nuevo  ',
+      address: ' ',
+    });
+    expect(user.name).toBe('  Nombre nuevo  ');
+    expect(user.surname).toBe('Apellido anterior');
+    expect(user.phone).toBe('+5350000000');
+    expect(user.address).toBe(' ');
+  });
+
   it('advances expired free subscription windows in 30-day periods', () => {
     const user = User.reconstitute({
       id: '66f000000000000000000001',

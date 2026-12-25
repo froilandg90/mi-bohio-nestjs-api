@@ -6,7 +6,7 @@
 
 ## Estado de implementación
 
-> Actualizado el **2026-12-24**. Hay **9 de los 25 endpoints implementados** y **16 pendientes**: esta iteración completa los endpoints de suscripción y lectura de notificaciones.
+> Actualizado el **2026-12-25**. Hay **10 de los 25 endpoints implementados** y **15 pendientes**: esta iteración completa `PATCH /users/profile`.
 
 | Endpoint / capacidad | Estado | Implementación / observación |
 | --- | --- | --- |
@@ -15,6 +15,7 @@
 | `POST /auth/login` | ✅ Implementado | Búsqueda case-insensitive, comparación bcrypt dummy al no encontrar usuario, respuestas `404`/`401` y JWT HS256 de 1 día. |
 | `GET /auth/verification` | ✅ Implementado | Acepta sesiones no verificadas; devuelve el estado actual de `users.isActive` y vencimiento de OTP vigente. |
 | `GET /users/profile` | ✅ Implementado | JWT verificado requerido, respuesta compatible, actualización de estado de suscripción y capacidades de publicación desde `catalog_plans`. |
+| `PATCH /users/profile` | ✅ Implementado | JWT verificado requerido; solo actualiza `name`, `surname`, `phone` y `address`; ignora valores `""` y devuelve el perfil completo. |
 | `GET /users/subscription` | ✅ Implementado | JWT verificado requerido; comparte la proyección del perfil, refresca y persiste cambios de estado de suscripción. |
 | `GET /dwellings/list` | ✅ Implementado | Feed público paginado; soporta filtros de anuncios, incluidos `popular=true` y `recent=true` usados por la app, y conserva la forma de respuesta y presentación de imágenes del contrato Deno. |
 | `GET /notifications/deliveries` | ✅ Implementado | JWT verificado requerido; filtra por `userId`, ordena `createdAt: -1`, mapea `_id -> id` y omite valores `null`. |
@@ -24,12 +25,12 @@
 
 **Base compartida lista parcialmente:** Configuración Zod y Mongo, conexión Mongoose con `autoIndex: false`, `DomainError`/filtro HTTP, `MongoId`, validación Zod, decoradores de autenticación, guard JWT legado y CORS/OpenAPI. No se implementó aún `HealthModule`.
 
-**Verificación de esta iteración:** `npm run lint`, `npm test` (**21 archivos, 41 tests**), `npm run test:e2e` (**9 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
+**Verificación de esta iteración:** `npm run lint`, `npm test` (**22 archivos, 46 tests**), `npm run test:e2e` (**10 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
 
 ### Pendiente inmediato
 
 - Auth: `GET /auth/me`, `POST /auth/verification-otp`, `POST /users/validate-otp`, `POST /users/reset-password`, `POST /users/change-password`.
-- Users: `PATCH /users/profile`, registro/eliminación de FCM, borrado de cuenta y puentes HTML de enlaces profundos.
+- Users: registro/eliminación de FCM, borrado de cuenta y puentes HTML de enlaces profundos.
 - Implementar los cuatro endpoints HTTP de `catalog`; completar `credits` y las operaciones pendientes de `notifications` (solo los dos GET de lectura están implementados).
 - El slice `GET /dwellings/list` ya está implementado; las otras operaciones de Inmuebles se mantienen en la fase posterior correspondiente.
 - Completar health/readiness y la suite de paridad integral descrita en las etapas 1, 4, 5 y 8.
@@ -473,7 +474,7 @@ Habilita CORS permitiendo:
 
 ---
 
-## 6. Contratos HTTP Exhaustivos (25 Endpoints Planificados: 9 Implementados y 16 Pendientes)
+## 6. Contratos HTTP Exhaustivos (25 Endpoints Planificados: 10 Implementados y 15 Pendientes)
 
 > **ATENCIÓN A `@HttpCode` EN NESTJS:** En NestJS `@Post()` devuelve `201` por defecto. Cinco endpoints `POST` heredados devuelven **`200`** y están marcados explícitamente con `@HttpCode(200)` abajo. No omitas el decorador.
 
@@ -1057,7 +1058,7 @@ Validar al arranque con `@nestjs/config` + Zod:
 
 Ejecuta la implementación en estas **9 etapas incrementales**, verificando compilación y tests al cierre de cada una:
 
-> Estado actualizado el 2026-12-24: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (listado público de anuncios)**; etapa 4 **slice interno de capacidades completo, rutas públicas pendientes**; etapa 5 **parcial (GET de notificaciones implementados; créditos y limpieza pendientes)**; etapa 6 **parcial (perfil, suscripción y agregado User; restantes operaciones pendientes)**; etapa 7 **parcial (login, registro, estado OTP y guard)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
+> Estado actualizado el 2026-12-25: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (listado público de anuncios)**; etapa 4 **slice interno de capacidades completo, rutas públicas pendientes**; etapa 5 **parcial (GET de notificaciones implementados; créditos y limpieza pendientes)**; etapa 6 **parcial (GET/PATCH de perfil, suscripción y agregado User; restantes operaciones pendientes)**; etapa 7 **parcial (login, registro, estado OTP y guard)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
 
 ### Etapa 1 — Dependencias Base y Shared Kernel (`src/shared/`)
 1. Instalar paquetes necesarios:
@@ -1089,9 +1090,9 @@ Ejecuta la implementación en estas **9 etapas incrementales**, verificando comp
 
 ### Etapa 6 — Módulo `users`
 1. Implementar agregado `User` y `UserSubscription` en `domain/` con toda la máquina de estados de `refreshSubscriptionState()` (`FREE` cada 30 días, `ADMIN` auto-renovable cada mes salvo `CANCELED`, caída de `PAID`/`DESTACADO` vencido a `FREE` preservando `ads`).
-2. Implementar los casos de uso de perfil, suscripción, FCM tokens, borrado de cuenta en cascada y casos de uso internos exportados para `AuthModule`.
+2. Implementar los casos de uso de perfil, suscripción, FCM tokens, borrado de cuenta en cascada y casos de uso internos exportados para `AuthModule`. `GET /users/profile`, `PATCH /users/profile` y `GET /users/subscription` ya están implementados.
 3. Implementar adaptadores Mongoose (`users`), adaptadores ACL hacia `CatalogModule`, `CreditsModule` y `NotificationsModule`, helper de destrucción en Cloudinary y controladores (`UsersController` + `UserRedirectsController`).
-4. Tests unitarios exhaustivos de `User.refreshSubscriptionState` y `DeleteUserAccountUseCase` + tests de integración/e2e (incluyendo `PATCH /users/profile` ignorando `""`, `409` por créditos > 0 y cascada completa con mock HTTP local de Cloudinary).
+4. Completar tests unitarios exhaustivos de `User.refreshSubscriptionState` y `DeleteUserAccountUseCase` + tests de integración/e2e restantes. `PATCH /users/profile` ya tiene cobertura para ignorar `""`, autenticación, validación, respuesta compatible y campos no permitidos; quedan `409` por créditos > 0 y cascada completa con mock HTTP local de Cloudinary.
 
 ### Etapa 7 — Módulo `auth` y `JwtAuthGuard` Global
 1. Implementar entidades `VerificationToken` y `PasswordResetToken`, errores de dominio (`EmailNotVerified` -> 403, `InvalidCredentials` -> 401, etc.).

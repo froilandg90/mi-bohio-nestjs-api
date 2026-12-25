@@ -1,4 +1,5 @@
 import type { User } from '../../../domain/entities/user.entity.js';
+import type { UserProfileUpdate } from '../../../domain/entities/user.entity.js';
 
 export const USER_REPOSITORY_PORT = Symbol('USER_REPOSITORY_PORT');
 
@@ -11,4 +12,5 @@ export interface UserRepositoryPort {
     now: Date;
   }): Promise<User>;
   save(user: User): Promise<void>;
+  updateProfile(id: string, changes: UserProfileUpdate): Promise<boolean>;
 }
