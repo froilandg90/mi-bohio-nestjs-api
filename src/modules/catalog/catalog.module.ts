@@ -6,10 +6,16 @@ import {
   PLAN_PUBLICATION_CONFIG_PORT,
 } from './application/ports/out/catalog-plan-repository.port.js';
 import { CATALOG_LOCATION_REPOSITORY_PORT } from './application/ports/out/catalog-location-repository.port.js';
+import { CATALOG_ROOF_OPTION_REPOSITORY_PORT } from './application/ports/out/catalog-roof-option-repository.port.js';
 import { ListCatalogLocationsUseCase } from './application/use-cases/list-catalog-locations.use-case.js';
+import { ListCatalogRoofOptionsUseCase } from './application/use-cases/list-catalog-roof-options.use-case.js';
 import { GetPlanPublicationCapabilitiesUseCase } from './application/use-cases/get-plan-publication-capabilities.use-case.js';
 import { ListVisibleCatalogPlansUseCase } from './application/use-cases/list-visible-catalog-plans.use-case.js';
 import { CatalogController } from './infrastructure/adapters/in/http/catalog.controller.js';
+import {
+  CatalogRoofOptionOrmEntity,
+  CatalogRoofOptionSchema,
+} from './infrastructure/adapters/out/persistence/entities/catalog-roof-option.schema.js';
 import {
   CatalogLocationOrmEntity,
   CatalogLocationSchema,
@@ -19,12 +25,14 @@ import {
   CatalogPlanSchema,
 } from './infrastructure/adapters/out/persistence/entities/catalog-plan.schema.js';
 import { MongooseCatalogLocationRepositoryAdapter } from './infrastructure/adapters/out/persistence/mongoose-catalog-location-repository.adapter.js';
+import { MongooseCatalogRoofOptionRepositoryAdapter } from './infrastructure/adapters/out/persistence/mongoose-catalog-roof-option-repository.adapter.js';
 import { MongooseCatalogPlanRepositoryAdapter } from './infrastructure/adapters/out/persistence/mongoose-catalog-plan-repository.adapter.js';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: CatalogLocationOrmEntity.name, schema: CatalogLocationSchema },
+      { name: CatalogRoofOptionOrmEntity.name, schema: CatalogRoofOptionSchema },
       { name: CatalogPlanOrmEntity.name, schema: CatalogPlanSchema },
     ]),
   ],
@@ -32,10 +40,15 @@ import { MongooseCatalogPlanRepositoryAdapter } from './infrastructure/adapters/
   providers: [
     GetPlanPublicationCapabilitiesUseCase,
     ListCatalogLocationsUseCase,
+    ListCatalogRoofOptionsUseCase,
     ListVisibleCatalogPlansUseCase,
     {
       provide: CATALOG_LOCATION_REPOSITORY_PORT,
       useClass: MongooseCatalogLocationRepositoryAdapter,
+    },
+    {
+      provide: CATALOG_ROOF_OPTION_REPOSITORY_PORT,
+      useClass: MongooseCatalogRoofOptionRepositoryAdapter,
     },
     {
       provide: CATALOG_PLAN_REPOSITORY_PORT,

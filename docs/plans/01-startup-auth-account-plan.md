@@ -6,13 +6,14 @@
 
 ## Estado de implementación
 
-> Actualizado el **2026-12-25**. Hay **12 de los 25 endpoints implementados** y **13 pendientes**: esta iteración completa `GET /catalog/locations`.
+> Actualizado el **2026-12-25**. Hay **13 de los 25 endpoints implementados** y **12 pendientes**: esta iteración completa `GET /catalog/roof-options`.
 
 | Endpoint / capacidad | Estado | Implementación / observación |
 | --- | --- | --- |
 | `GET /mobile/app-version?platform=android\|ios` | ✅ Implementado | `MobileAppVersionModule`, colección `mobile_app_version_policies`, validación de plataforma, `Cache-Control: no-store`; omite datos administrativos. |
 | `GET /catalog/locations` | ✅ Implementado | Público; filtros opcionales por provincia exacta case-insensitive y municipio case-insensitive, orden `{ order: 1, province: 1 }`; normaliza `divisions: []`. |
 | `GET /catalog/plans` | ✅ Implementado | Público; solo planes visibles, ordenados por `{ order: 1, plan: 1 }`; omite `price`/`currency` y calcula las capacidades de publicaciones. |
+| `GET /catalog/roof-options` | ✅ Implementado | Público; filtra `enabled: true`, ordena por `{ category: 1, order: 1, code: 1 }` y agrupa `MATERIAL`/`CONDITION`. |
 | `POST /auth/register` | ✅ Implementado | Normaliza email, conserva espacios de contraseña, crea usuario FREE no verificado, OTP de 15 minutos, correo Resend, bcrypt y JWT. |
 | `POST /auth/login` | ✅ Implementado | Búsqueda case-insensitive, comparación bcrypt dummy al no encontrar usuario, respuestas `404`/`401` y JWT HS256 de 1 día. |
 | `GET /auth/verification` | ✅ Implementado | Acepta sesiones no verificadas; devuelve el estado actual de `users.isActive` y vencimiento de OTP vigente. |
@@ -22,18 +23,18 @@
 | `GET /dwellings/list` | ✅ Implementado | Feed público paginado; soporta filtros de anuncios, incluidos `popular=true` y `recent=true` usados por la app, y conserva la forma de respuesta y presentación de imágenes del contrato Deno. |
 | `GET /notifications/deliveries` | ✅ Implementado | JWT verificado requerido; filtra por `userId`, ordena `createdAt: -1`, mapea `_id -> id` y omite valores `null`. |
 | `GET /notifications/search-preferences` | ✅ Implementado | JWT verificado requerido; filtra por `userId`, ordena `createdAt: 1`, deriva `EXPIRED` sin escribir y aplica defaults/`withoutNulls`. |
-| `CatalogModule` — lectura interna de capacidades | ✅ Slice interno | Provee el lookup usado por el perfil; `GET /catalog/locations` y `GET /catalog/plans` también están implementados; faltan currencies y roof-options. |
+| `CatalogModule` — lectura interna de capacidades | ✅ Slice interno | Provee el lookup usado por el perfil; `GET /catalog/locations`, `GET /catalog/plans` y `GET /catalog/roof-options` también están implementados; falta currencies. |
 | Resto de Auth, Users, catálogos, créditos, notificaciones e Inmuebles | ⏳ Pendiente | Ver el inventario de etapas al final de este plan. Los slices indicados arriba no completan las demás operaciones de esos módulos; las otras rutas de Inmuebles siguen fuera de esta fase. |
 
 **Base compartida lista parcialmente:** Configuración Zod y Mongo, conexión Mongoose con `autoIndex: false`, `DomainError`/filtro HTTP, `MongoId`, validación Zod, decoradores de autenticación, guard JWT legado y CORS/OpenAPI. No se implementó aún `HealthModule`.
 
-**Verificación de esta iteración:** `npm run lint`, `npm test` (**26 archivos, 65 tests**), `npm run test:e2e` (**12 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
+**Verificación de esta iteración:** `npm run lint`, `npm test` (**27 archivos, 67 tests**), `npm run test:e2e` (**13 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
 
 ### Pendiente inmediato
 
 - Auth: `GET /auth/me`, `POST /auth/verification-otp`, `POST /users/validate-otp`, `POST /users/reset-password`, `POST /users/change-password`.
 - Users: registro/eliminación de FCM, borrado de cuenta y puentes HTML de enlaces profundos.
-- Implementar los dos endpoints HTTP restantes de `catalog` (`currencies` y `roof-options`); completar `credits` y las operaciones pendientes de `notifications` (solo los dos GET de lectura están implementados).
+- Implementar el endpoint HTTP restante de `catalog` (`currencies`); completar `credits` y las operaciones pendientes de `notifications` (solo los dos GET de lectura están implementados).
 - El slice `GET /dwellings/list` ya está implementado; las otras operaciones de Inmuebles se mantienen en la fase posterior correspondiente.
 - Completar health/readiness y la suite de paridad integral descrita en las etapas 1, 4, 5 y 8.
 
@@ -476,7 +477,7 @@ Habilita CORS permitiendo:
 
 ---
 
-## 6. Contratos HTTP Exhaustivos (25 Endpoints Planificados: 12 Implementados y 13 Pendientes)
+## 6. Contratos HTTP Exhaustivos (25 Endpoints Planificados: 13 Implementados y 12 Pendientes)
 
 > **ATENCIÓN A `@HttpCode` EN NESTJS:** En NestJS `@Post()` devuelve `201` por defecto. Cinco endpoints `POST` heredados devuelven **`200`** y están marcados explícitamente con `@HttpCode(200)` abajo. No omitas el decorador.
 
@@ -1060,7 +1061,7 @@ Validar al arranque con `@nestjs/config` + Zod:
 
 Ejecuta la implementación en estas **9 etapas incrementales**, verificando compilación y tests al cierre de cada una:
 
-> Estado actualizado el 2026-12-25: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (listado público de anuncios)**; etapa 4 **parcial (GET /catalog/locations, GET /catalog/plans y slice interno de capacidades completos; currencies y roof-options pendientes)**; etapa 5 **parcial (GET de notificaciones implementados; créditos y limpieza pendientes)**; etapa 6 **parcial (GET/PATCH de perfil, suscripción y agregado User; restantes operaciones pendientes)**; etapa 7 **parcial (login, registro, estado OTP y guard)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
+> Estado actualizado el 2026-12-25: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (listado público de anuncios)**; etapa 4 **parcial (GET /catalog/locations, GET /catalog/plans, GET /catalog/roof-options y slice interno de capacidades completos; currencies pendiente)**; etapa 5 **parcial (GET de notificaciones implementados; créditos y limpieza pendientes)**; etapa 6 **parcial (GET/PATCH de perfil, suscripción y agregado User; restantes operaciones pendientes)**; etapa 7 **parcial (login, registro, estado OTP y guard)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
 
 ### Etapa 1 — Dependencias Base y Shared Kernel (`src/shared/`)
 1. Instalar paquetes necesarios:
@@ -1082,8 +1083,8 @@ Ejecuta la implementación en estas **9 etapas incrementales**, verificando comp
 ### Etapa 4 — Módulo `catalog`
 1. Implementar entidades puras y reglas de `publicationAllowance` / `planCodeForSubscription`.
 2. Implementar los 4 casos de uso públicos + `GetPlanPublicationCapabilitiesUseCase` (exportado en `CatalogModule`).
-3. Implementar adaptador Mongoose con caché corta opcional (60 s) y `CatalogController` (`currencies`, `locations`, `roof-options`, `plans`); `locations` y `plans` ya implementados.
-4. Tests unitarios + e2e: ya cubren filtros/orden/defaults de `locations`, reglas de `publicationAllowance`, visibilidad/orden y omisión de `price`/`currency` en `plans`; completar cobertura de `currencies` y `roof-options` (`enabled`).
+3. Implementar adaptador Mongoose con caché corta opcional (60 s) y `CatalogController` (`currencies`, `locations`, `roof-options`, `plans`); `locations`, `roof-options` y `plans` ya implementados.
+4. Tests unitarios + e2e: cubren filtros/orden/defaults de `locations`, visibilidad/orden y omisión de `price`/`currency` en `plans`, y filtrado/orden/agrupación de `roof-options`; completar cobertura de `currencies`.
 
 ### Etapa 5 — Módulos `credits` (slice de lectura) y `notifications` (slice de lectura + limpieza)
 1. Implementar `CreditsModule` con `GET /me/credit-account` (`{ balanceCredits }`, `0` por defecto) y casos de uso exportados para consultar/eliminar cuenta en cero.

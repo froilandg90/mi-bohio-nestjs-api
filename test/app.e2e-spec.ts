@@ -28,6 +28,9 @@ import {
   CatalogLocationOrmEntity,
 } from '../src/modules/catalog/infrastructure/adapters/out/persistence/entities/catalog-location.schema.js';
 import {
+  CatalogRoofOptionOrmEntity,
+} from '../src/modules/catalog/infrastructure/adapters/out/persistence/entities/catalog-roof-option.schema.js';
+import {
   NotificationDeliveryOrmEntity,
 } from '../src/modules/notifications/infrastructure/adapters/out/persistence/entities/notification-delivery.schema.js';
 import {
@@ -63,6 +66,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
   let searchPreferenceModel: Model<SearchPreferenceOrmEntity>;
   let catalogPlanModel: Model<CatalogPlanOrmEntity>;
   let catalogLocationModel: Model<CatalogLocationOrmEntity>;
+  let catalogRoofOptionModel: Model<CatalogRoofOptionOrmEntity>;
   let versionModel: Model<AppVersionPolicyOrmEntity>;
   let verificationTokenModel: Model<VerificationTokenOrmEntity>;
   let registeredUserId: string;
@@ -104,6 +108,9 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     );
     catalogLocationModel = app.get<Model<CatalogLocationOrmEntity>>(
       getModelToken(CatalogLocationOrmEntity.name),
+    );
+    catalogRoofOptionModel = app.get<Model<CatalogRoofOptionOrmEntity>>(
+      getModelToken(CatalogRoofOptionOrmEntity.name),
     );
     versionModel = app.get<Model<AppVersionPolicyOrmEntity>>(
       getModelToken(AppVersionPolicyOrmEntity.name),
@@ -168,6 +175,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       '/auth/login': { post: expect.any(Object) },
       '/catalog/locations': { get: expect.any(Object) },
       '/catalog/plans': { get: expect.any(Object) },
+      '/catalog/roof-options': { get: expect.any(Object) },
       '/users/profile': {
         get: expect.any(Object),
         patch: expect.any(Object),
@@ -386,6 +394,90 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       .query({ town: 'No existe' })
       .expect(200);
     expect(missingTown.body).toEqual({ data: [] });
+  });
+
+  it('lists enabled roof options grouped and sorted by category', async () => {
+    await catalogRoofOptionModel.create([
+      {
+        category: 'MATERIAL',
+        code: 'TEJA',
+        label: 'Teja',
+        enabled: true,
+        order: 2,
+      },
+      {
+        category: 'MATERIAL',
+        code: 'CONCRETO',
+        label: 'Concreto',
+        enabled: true,
+        order: 1,
+      },
+      {
+        category: 'CONDITION',
+        code: 'REGULAR',
+        label: 'Regular',
+        enabled: true,
+        order: 2,
+      },
+      {
+        category: 'CONDITION',
+        code: 'BUENO',
+        label: 'Bueno',
+        enabled: true,
+        order: 1,
+      },
+      {
+        category: 'MATERIAL',
+        code: 'MADERA',
+        label: 'Madera deshabilitada',
+        enabled: false,
+        order: 0,
+      },
+      {
+        category: 'OTHER',
+        code: 'OTRO',
+        label: 'Categoría no listada',
+        enabled: true,
+        order: 1,
+      },
+    ]);
+
+    const response = await request(app.getHttpServer())
+      .get('/catalog/roof-options')
+      .expect(200);
+
+    expect(response.body).toEqual({
+      data: {
+        materials: [
+          {
+            category: 'MATERIAL',
+            code: 'CONCRETO',
+            label: 'Concreto',
+            enabled: true,
+          },
+          {
+            category: 'MATERIAL',
+            code: 'TEJA',
+            label: 'Teja',
+            enabled: true,
+          },
+        ],
+        conditions: [
+          {
+            category: 'CONDITION',
+            code: 'BUENO',
+            label: 'Bueno',
+            enabled: true,
+          },
+          {
+            category: 'CONDITION',
+            code: 'REGULAR',
+            label: 'Regular',
+            enabled: true,
+          },
+        ],
+      },
+    });
   });
 
   it('lists public dwellings with the mobile popular/recent filters and pagination', async () => {
