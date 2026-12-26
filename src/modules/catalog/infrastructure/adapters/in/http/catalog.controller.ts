@@ -6,6 +6,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { ListCatalogLocationsUseCase } from '../../../../application/use-cases/list-catalog-locations.use-case.js';
+import { ListCatalogCurrenciesUseCase } from '../../../../application/use-cases/list-catalog-currencies.use-case.js';
 import { ListCatalogRoofOptionsUseCase } from '../../../../application/use-cases/list-catalog-roof-options.use-case.js';
 import { ListVisibleCatalogPlansUseCase } from '../../../../application/use-cases/list-visible-catalog-plans.use-case.js';
 import { Public } from '../../../../../../shared/infrastructure/http/decorators/public.decorator.js';
@@ -15,6 +16,7 @@ import {
   type CatalogLocationListQueryDto,
 } from './dto/catalog-location-list-query.schema.js';
 import { CatalogLocationListHttpDto } from './dto/catalog-location-list.http-dto.js';
+import { CatalogCurrencyListHttpDto } from './dto/catalog-currency-list.http-dto.js';
 import { CatalogRoofOptionsHttpDto } from './dto/catalog-roof-options.http-dto.js';
 import { CatalogPlanListHttpDto } from './dto/catalog-plan-list.http-dto.js';
 
@@ -22,10 +24,19 @@ import { CatalogPlanListHttpDto } from './dto/catalog-plan-list.http-dto.js';
 @Controller('catalog')
 export class CatalogController {
   constructor(
+    private readonly listCatalogCurrencies: ListCatalogCurrenciesUseCase,
     private readonly listCatalogLocations: ListCatalogLocationsUseCase,
     private readonly listCatalogRoofOptions: ListCatalogRoofOptionsUseCase,
     private readonly listVisibleCatalogPlans: ListVisibleCatalogPlansUseCase,
   ) {}
+
+  @Public()
+  @Get('currencies')
+  @ApiOperation({ summary: 'Listar las monedas del catálogo' })
+  @ApiOkResponse({ type: CatalogCurrencyListHttpDto })
+  listCurrencies(): Promise<CatalogCurrencyListHttpDto> {
+    return this.listCatalogCurrencies.execute();
+  }
 
   @Public()
   @Get('locations')

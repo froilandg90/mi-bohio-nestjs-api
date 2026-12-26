@@ -26,7 +26,7 @@ export class ListCatalogLocationsUseCase {
   ): Promise<ListCatalogLocationsOutput> {
     const locations = await this.repository.findByProvince(input.province);
     const town = input.town;
-    const filteredLocations = town === undefined
+    const filteredLocations = !town
       ? locations
       : locations.flatMap((location) => {
           const matchingLocation = location.filterByTownName(town);

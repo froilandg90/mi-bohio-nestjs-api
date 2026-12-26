@@ -72,4 +72,22 @@ describe('ListCatalogLocationsUseCase', () => {
       useCase.execute({ town: 'Varadero' }),
     ).resolves.toEqual({ data: [] });
   });
+
+  it('treats an empty town query as no town filter', async () => {
+    findByProvince.mockResolvedValue([
+      CatalogLocation.reconstitute({
+        province: 'La Habana',
+        towns: [{ name: 'Playa' }],
+      }),
+    ]);
+
+    await expect(useCase.execute({ town: '' })).resolves.toEqual({
+      data: [
+        {
+          province: 'La Habana',
+          towns: [{ name: 'Playa', divisions: [] }],
+        },
+      ],
+    });
+  });
 });

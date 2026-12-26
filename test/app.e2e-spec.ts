@@ -25,6 +25,9 @@ import {
   CatalogPlanOrmEntity,
 } from '../src/modules/catalog/infrastructure/adapters/out/persistence/entities/catalog-plan.schema.js';
 import {
+  CatalogCurrencyOrmEntity,
+} from '../src/modules/catalog/infrastructure/adapters/out/persistence/entities/catalog-currency.schema.js';
+import {
   CatalogLocationOrmEntity,
 } from '../src/modules/catalog/infrastructure/adapters/out/persistence/entities/catalog-location.schema.js';
 import {
@@ -67,6 +70,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
   let notificationDeliveryModel: Model<NotificationDeliveryOrmEntity>;
   let searchPreferenceModel: Model<SearchPreferenceOrmEntity>;
   let catalogPlanModel: Model<CatalogPlanOrmEntity>;
+  let catalogCurrencyModel: Model<CatalogCurrencyOrmEntity>;
   let catalogLocationModel: Model<CatalogLocationOrmEntity>;
   let catalogRoofOptionModel: Model<CatalogRoofOptionOrmEntity>;
   let versionModel: Model<AppVersionPolicyOrmEntity>;
@@ -108,6 +112,9 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     );
     catalogPlanModel = app.get<Model<CatalogPlanOrmEntity>>(
       getModelToken(CatalogPlanOrmEntity.name),
+    );
+    catalogCurrencyModel = app.get<Model<CatalogCurrencyOrmEntity>>(
+      getModelToken(CatalogCurrencyOrmEntity.name),
     );
     catalogLocationModel = app.get<Model<CatalogLocationOrmEntity>>(
       getModelToken(CatalogLocationOrmEntity.name),
@@ -180,6 +187,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       '/auth/verification': { get: expect.any(Object) },
       '/auth/register': { post: expect.any(Object) },
       '/auth/login': { post: expect.any(Object) },
+      '/catalog/currencies': { get: expect.any(Object) },
       '/catalog/locations': { get: expect.any(Object) },
       '/catalog/plans': { get: expect.any(Object) },
       '/catalog/roof-options': { get: expect.any(Object) },
@@ -234,6 +242,42 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     expect(invalid.body).toMatchObject({
       statusCode: 400,
       error: 'Bad Request',
+    });
+  });
+
+  it('lists every catalog currency sorted by order and code, including disabled currencies', async () => {
+    await catalogCurrencyModel.create([
+      {
+        code: 'USD',
+        name: 'Dólar',
+        enabled: true,
+        order: 2,
+        internalNote: 'must not leak',
+      },
+      {
+        code: 'EUR',
+        name: 'Euro',
+        enabled: false,
+        order: 1,
+      },
+      {
+        code: 'CUP',
+        name: 'Peso cubano',
+        enabled: true,
+        order: 1,
+      },
+    ]);
+
+    const response = await request(app.getHttpServer())
+      .get('/catalog/currencies')
+      .expect(200);
+
+    expect(response.body).toEqual({
+      data: [
+        { code: 'CUP', name: 'Peso cubano', enabled: true },
+        { code: 'EUR', name: 'Euro', enabled: false },
+        { code: 'USD', name: 'Dólar', enabled: true },
+      ],
     });
   });
 
@@ -380,10 +424,16 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
 
     const exactProvince = await request(app.getHttpServer())
       .get('/catalog/locations')
-      .query({ province: 'MATANZAS (NORTE)' })
+      .query({ province: ' MATANZAS (NORTE) ' })
       .expect(200);
     expect(exactProvince.body.data).toHaveLength(1);
     expect(exactProvince.body.data[0].province).toBe('Matanzas (Norte)');
+
+    const emptyFilters = await request(app.getHttpServer())
+      .get('/catalog/locations')
+      .query({ province: '', town: '' })
+      .expect(200);
+    expect(emptyFilters.body.data).toHaveLength(3);
 
     const matchingTown = await request(app.getHttpServer())
       .get('/catalog/locations')

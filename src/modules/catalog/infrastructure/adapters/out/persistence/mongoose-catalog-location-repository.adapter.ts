@@ -17,8 +17,8 @@ export class MongooseCatalogLocationRepositoryAdapter
 
   async findByProvince(province?: string): Promise<CatalogLocation[]> {
     const filter: { province?: RegExp } = {};
-    if (province !== undefined) {
-      filter.province = new RegExp(`^${escapeRegex(province)}$`, 'i');
+    if (province) {
+      filter.province = new RegExp(`^${escapeRegex(province.trim())}$`, 'i');
     }
 
     const rows = await this.model
