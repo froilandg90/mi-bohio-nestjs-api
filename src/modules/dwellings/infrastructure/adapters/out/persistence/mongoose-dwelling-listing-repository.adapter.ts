@@ -7,7 +7,10 @@ import type {
   DwellingListingRepositoryPort,
 } from '../../../../application/ports/out/dwelling-listing-repository.port.js';
 import { DwellingOrmEntity } from './entities/dwelling.schema.js';
-import { buildPublicDwellingFilter } from './build-public-dwelling-filter.js';
+import {
+  buildMyDwellingsFilter,
+  buildPublicDwellingFilter,
+} from './build-public-dwelling-filter.js';
 import { DwellingListingPersistenceMapper } from './mappers/dwelling-listing-persistence.mapper.js';
 
 @Injectable()
@@ -21,6 +24,21 @@ export class MongooseDwellingListingRepositoryAdapter
 
   async listPublic(query: DwellingListQuery): Promise<DwellingListPage> {
     const filter = buildPublicDwellingFilter(query);
+    return this.listWithFilter(query, filter);
+  }
+
+  async listOwnedByEmail(
+    ownerEmail: string,
+    query: DwellingListQuery,
+  ): Promise<DwellingListPage> {
+    const filter = buildMyDwellingsFilter(query, ownerEmail);
+    return this.listWithFilter(query, filter);
+  }
+
+  private async listWithFilter(
+    query: DwellingListQuery,
+    filter: Record<string, unknown>,
+  ): Promise<DwellingListPage> {
     const [total, rows] = await Promise.all([
       // The persisted dwelling schema is intentionally loose to read legacy
       // documents; Mongoose 9 does not export its internal QueryFilter type.

@@ -6,10 +6,25 @@ export function buildPublicDwellingFilter(
   query: DwellingListQuery,
   now: Date = new Date(),
 ): Record<string, unknown> {
-  const filter: Record<string, unknown> = {
-    publicationStatus: { $in: ['ACTIVE', null] },
-    $or: [{ activeUntil: null }, { activeUntil: { $gte: now } }],
-  };
+  return buildDwellingFilter(query, now, { kind: 'public' });
+}
+
+export function buildMyDwellingsFilter(
+  query: DwellingListQuery,
+  ownerEmail: string,
+  now: Date = new Date(),
+): Record<string, unknown> {
+  return buildDwellingFilter(query, now, { kind: 'owner', email: ownerEmail });
+}
+
+function buildDwellingFilter(
+  query: DwellingListQuery,
+  now: Date,
+  scope: { kind: 'public' } | { kind: 'owner'; email: string },
+): Record<string, unknown> {
+  const filter: Record<string, unknown> = scope.kind === 'public'
+    ? { publicationStatus: { $in: ['ACTIVE', null] } }
+    : { 'user.email': scope.email };
   const detailFilters: Record<string, unknown>[] = [];
 
   const addDetailFilter = (
@@ -95,6 +110,10 @@ export function buildPublicDwellingFilter(
   }
   if (detailFilters.length > 0) {
     filter.$and = detailFilters;
+  }
+
+  if (scope.kind === 'public') {
+    filter.$or = [{ activeUntil: null }, { activeUntil: { $gte: now } }];
   }
 
   return filter;

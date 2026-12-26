@@ -37,4 +37,8 @@ export const DWELLING_LISTING_REPOSITORY_PORT = Symbol(
 
 export interface DwellingListingRepositoryPort {
   listPublic(query: DwellingListQuery): Promise<DwellingListPage>;
+  listOwnedByEmail(
+    ownerEmail: string,
+    query: DwellingListQuery,
+  ): Promise<DwellingListPage>;
 }

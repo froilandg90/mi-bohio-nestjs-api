@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type {
   DwellingListQuery,
 } from '../../../../application/ports/out/dwelling-listing-repository.port.js';
-import { buildPublicDwellingFilter } from './build-public-dwelling-filter.js';
+import {
+  buildMyDwellingsFilter,
+  buildPublicDwellingFilter,
+} from './build-public-dwelling-filter.js';
 
 describe('buildPublicDwellingFilter', () => {
   const now = new Date('2026-12-24T12:00:00.000Z');
@@ -77,5 +80,22 @@ describe('buildPublicDwellingFilter', () => {
         },
       },
     ]);
+  });
+
+  it('scopes my dwellings to the owner without hiding inactive or expired listings', () => {
+    const filter = buildMyDwellingsFilter(
+      { page: 1, limit: 3, popular: 'true', recent: 'true' },
+      'owner@example.com',
+      now,
+    );
+
+    expect(filter).toMatchObject({
+      'user.email': 'owner@example.com',
+      popular: true,
+      createdAt: { $gte: new Date('2026-12-17T12:00:00.000Z') },
+    });
+    expect(filter).not.toHaveProperty('publicationStatus');
+    expect(filter).not.toHaveProperty('activeUntil');
+    expect(filter).not.toHaveProperty('$or');
   });
 });

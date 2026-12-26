@@ -176,6 +176,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       '/catalog/locations': { get: expect.any(Object) },
       '/catalog/plans': { get: expect.any(Object) },
       '/catalog/roof-options': { get: expect.any(Object) },
+      '/dwellings/my-dwellings': { get: expect.any(Object) },
       '/users/profile': {
         get: expect.any(Object),
         patch: expect.any(Object),
@@ -569,6 +570,124 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       statusCode: 400,
       error: 'Bad Request',
     });
+  });
+
+  it('lists all authenticated owner dwellings with pagination, including inactive and expired', async () => {
+    const ownerEmail = 'my-dwellings-owner@example.com';
+    const otherEmail = 'another-dwellings-owner@example.com';
+    const now = new Date();
+    const expiredAt = new Date(now.getTime() - 86_400_000);
+    const ownerRows = await dwellingModel.create([
+      dwellingFixture({
+        user: { id: 'owner-id', name: 'Owner', email: ownerEmail },
+        publicationStatus: 'ACTIVE',
+        activeUntil: new Date(now.getTime() + 86_400_000),
+        popular: true,
+      }),
+      dwellingFixture({
+        user: { id: 'owner-id', name: 'Owner', email: ownerEmail },
+        publicationStatus: 'INACTIVE',
+        activeUntil: null,
+      }),
+      dwellingFixture({
+        user: { id: 'owner-id', name: 'Owner', email: ownerEmail },
+        publicationStatus: 'ACTIVE',
+        activeUntil: expiredAt,
+      }),
+      dwellingFixture({
+        user: { id: 'owner-id', name: 'Owner', email: ownerEmail },
+        source: 'facebook_marketplace',
+        activeUntil: null,
+      }),
+      dwellingFixture({
+        user: { id: 'other-id', name: 'Other', email: otherEmail },
+        publicationStatus: 'INACTIVE',
+      }),
+    ]);
+
+    const ownerToken = await new SignJWT({
+      email: ownerEmail,
+      username: 'Owner',
+      verified: true,
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject('66f000000000000000000088')
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(jwtSecret));
+    const unverifiedToken = await new SignJWT({
+      email: ownerEmail,
+      username: 'Owner',
+      verified: false,
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject('66f000000000000000000088')
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(jwtSecret));
+
+    await request(app.getHttpServer())
+      .get('/dwellings/my-dwellings')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/dwellings/my-dwellings')
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .expect(403)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({ error: 'EmailNotVerified' }),
+      );
+
+    const pageOne = await request(app.getHttpServer())
+      .get('/dwellings/my-dwellings?page=1&limit=2')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(200);
+    const pageTwo = await request(app.getHttpServer())
+      .get('/dwellings/my-dwellings?page=2&limit=2')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(200);
+
+    expect(pageOne.body).toMatchObject({
+      total: 4,
+      totalPages: 2,
+      currentPage: 1,
+    });
+    expect(pageOne.body.data).toHaveLength(2);
+    expect(pageTwo.body).toMatchObject({
+      total: 4,
+      totalPages: 2,
+      currentPage: 2,
+    });
+    expect(pageTwo.body.data).toHaveLength(2);
+
+    const items = [...pageOne.body.data, ...pageTwo.body.data] as Array<
+      Record<string, unknown>
+    >;
+    const dwellingIds = items.map((item) => item.id);
+    expect(dwellingIds).toEqual(
+      expect.arrayContaining(ownerRows.slice(0, 4).map((row) => String(row._id))),
+    );
+    expect(dwellingIds).not.toContain(String(ownerRows[4]?._id));
+    expect(items.map((item) => item.publicationStatus)).toContain('INACTIVE');
+    expect(items.map((item) => item.source)).toContain('facebook_marketplace');
+    expect(
+      items.some(
+        (item) =>
+          typeof item.activeUntil === 'string' &&
+          new Date(item.activeUntil).getTime() < now.getTime(),
+      ),
+    ).toBe(true);
+
+    const popularOnly = await request(app.getHttpServer())
+      .get('/dwellings/my-dwellings?limit=10&popular=true')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(200);
+    expect(popularOnly.body.total).toBe(1);
+    expect(popularOnly.body.data[0].id).toBe(String(ownerRows[0]?._id));
+
+    await request(app.getHttpServer())
+      .get('/dwellings/my-dwellings?page=0')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(400);
   });
 
   it('registers with normalized email, an unverified session and an OTP email', async () => {

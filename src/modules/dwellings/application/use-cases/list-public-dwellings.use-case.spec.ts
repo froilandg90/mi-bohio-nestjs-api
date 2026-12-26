@@ -6,7 +6,10 @@ import { ListPublicDwellingsUseCase } from './list-public-dwellings.use-case.js'
 
 describe('ListPublicDwellingsUseCase', () => {
   const listPublic = vi.fn<DwellingListingRepositoryPort['listPublic']>();
-  const repository: DwellingListingRepositoryPort = { listPublic };
+  const repository: DwellingListingRepositoryPort = {
+    listPublic,
+    listOwnedByEmail: vi.fn(),
+  };
   let useCase: ListPublicDwellingsUseCase;
 
   beforeEach(() => {
