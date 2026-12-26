@@ -46,6 +46,8 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     JWT_SECRET: process.env.JWT_SECRET,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     CORS_ORIGINS: process.env.CORS_ORIGINS,
+    FREE_PLAN_PUBLICATION_WINDOW_DAYS:
+      process.env.FREE_PLAN_PUBLICATION_WINDOW_DAYS,
   };
   const sentVerificationEmails: Array<{
     userId: string;
@@ -78,6 +80,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     process.env.JWT_SECRET = jwtSecret;
     process.env.RESEND_API_KEY = 'test-resend-key';
     process.env.CORS_ORIGINS = '';
+    process.env.FREE_PLAN_PUBLICATION_WINDOW_DAYS = '15';
 
     const { AppModule } = await import('../src/app.module.js');
     const moduleRef = await Test.createTestingModule({
@@ -152,6 +155,10 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     restoreEnvironment('JWT_SECRET', originalEnvironment.JWT_SECRET);
     restoreEnvironment('RESEND_API_KEY', originalEnvironment.RESEND_API_KEY);
     restoreEnvironment('CORS_ORIGINS', originalEnvironment.CORS_ORIGINS);
+    restoreEnvironment(
+      'FREE_PLAN_PUBLICATION_WINDOW_DAYS',
+      originalEnvironment.FREE_PLAN_PUBLICATION_WINDOW_DAYS,
+    );
   });
 
   it('keeps the sample health route public', () => {
@@ -177,6 +184,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       '/catalog/plans': { get: expect.any(Object) },
       '/catalog/roof-options': { get: expect.any(Object) },
       '/dwellings/my-dwellings': { get: expect.any(Object) },
+      '/dwellings/publication-eligibility': { get: expect.any(Object) },
       '/users/profile': {
         get: expect.any(Object),
         patch: expect.any(Object),
@@ -690,6 +698,151 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       .expect(400);
   });
 
+  it('requires a valid JWT and a verified email for publication eligibility', async () => {
+    const userId = new Types.ObjectId().toString();
+    const unverifiedToken = await new SignJWT({
+      email: 'unverified-publication@example.com',
+      username: 'Unverified',
+      verified: false,
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(userId)
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(jwtSecret));
+
+    await request(app.getHttpServer())
+      .get('/dwellings/publication-eligibility')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/dwellings/publication-eligibility')
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .expect(403)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({ error: 'EmailNotVerified' }),
+      );
+  });
+
+  it('returns free and featured publication coverage with legacy reason and add-on fields', async () => {
+    const now = new Date();
+    const freeUserId = new Types.ObjectId();
+    const freeStartedAt = new Date(now.getTime() - 86_400_000);
+    const freeExpiresAt = new Date(now.getTime() + 29 * 86_400_000);
+    const freeEmail = 'publication-free@example.com';
+    await userModel.create({
+      _id: freeUserId,
+      email: freeEmail,
+      password: 'unused-test-hash',
+      isActive: true,
+      fcmTokens: [],
+      subscription: {
+        plan: 'FREE',
+        status: 'ACTIVE',
+        startedAt: freeStartedAt,
+        expiresAt: freeExpiresAt,
+        ads: [],
+      },
+    });
+    const freeToken = await createVerifiedToken(
+      freeUserId.toString(),
+      freeEmail,
+      jwtSecret,
+    );
+
+    const initiallyCovered = await request(app.getHttpServer())
+      .get('/dwellings/publication-eligibility')
+      .set('Authorization', `Bearer ${freeToken}`)
+      .expect(200);
+    expect(initiallyCovered.body).toEqual({
+      covered: true,
+      reason: null,
+      included: 1,
+      unlimited: false,
+      addonPrice: null,
+      addonCurrency: null,
+    });
+
+    await dwellingModel.create(
+      dwellingFixture({
+        user: {
+          id: freeUserId.toString(),
+          name: 'Free Owner',
+          email: freeEmail,
+        },
+        createdAt: new Date(now.getTime() - 60_000),
+      }),
+    );
+    const freeLimitReached = await request(app.getHttpServer())
+      .get('/dwellings/publication-eligibility')
+      .set('Authorization', `Bearer ${freeToken}`)
+      .expect(200);
+    expect(freeLimitReached.body).toEqual({
+      covered: false,
+      reason: 'FREE_COVERAGE_UNAVAILABLE',
+      included: 1,
+      unlimited: false,
+      addonPrice: 50,
+      addonCurrency: 'CUP',
+    });
+
+    await catalogPlanModel.updateOne(
+      { plan: 'PAID' },
+      {
+        $set: {
+          plan: 'PAID',
+          capabilities: { publications: { included: 1 } },
+        },
+      },
+      { upsert: true },
+    ).exec();
+    const paidUserId = new Types.ObjectId();
+    const paidEmail = 'publication-paid@example.com';
+    await userModel.create({
+      _id: paidUserId,
+      email: paidEmail,
+      password: 'unused-test-hash',
+      isActive: true,
+      fcmTokens: [],
+      subscription: {
+        plan: 'PAID',
+        status: 'ACTIVE',
+        startedAt: freeStartedAt,
+        expiresAt: freeExpiresAt,
+        ads: [],
+      },
+    });
+    await dwellingModel.create(
+      dwellingFixture({
+        user: {
+          id: paidUserId.toString(),
+          name: 'Paid Owner',
+          email: paidEmail,
+        },
+        publicationStatus: 'ACTIVE',
+        publicationSource: 'FEATURED_PLAN',
+        activeUntil: null,
+      }),
+    );
+    const paidToken = await createVerifiedToken(
+      paidUserId.toString(),
+      paidEmail,
+      jwtSecret,
+    );
+
+    const paidLimitReached = await request(app.getHttpServer())
+      .get('/dwellings/publication-eligibility')
+      .set('Authorization', `Bearer ${paidToken}`)
+      .expect(200);
+    expect(paidLimitReached.body).toEqual({
+      covered: false,
+      reason: 'PLAN_LIMIT_REACHED',
+      included: 1,
+      unlimited: false,
+      addonPrice: 50,
+      addonCurrency: 'CUP',
+    });
+  });
+
   it('registers with normalized email, an unverified session and an OTP email', async () => {
     const response = await request(app.getHttpServer())
       .post('/auth/register')
@@ -1122,5 +1275,18 @@ async function createLegacyToken(
     .setSubject(userId)
     .setIssuedAt()
     .setExpirationTime('1d')
+    .sign(new TextEncoder().encode(jwtSecret));
+}
+
+async function createVerifiedToken(
+  userId: string,
+  email: string,
+  jwtSecret: string,
+): Promise<string> {
+  return new SignJWT({ email, username: '', verified: true })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(userId)
+    .setIssuedAt()
+    .setExpirationTime('1h')
     .sign(new TextEncoder().encode(jwtSecret));
 }

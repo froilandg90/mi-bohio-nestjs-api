@@ -6,7 +6,7 @@
 
 ## Estado de implementación
 
-> Actualizado el **2026-12-25**. Hay **14 de los 26 endpoints implementados** y **12 pendientes**: esta iteración incorpora `GET /dwellings/my-dwellings` a la Fase 1.
+> Actualizado el **2026-12-25**. Hay **15 de los 27 endpoints implementados** y **12 pendientes**: esta iteración incorpora `GET /dwellings/publication-eligibility` a la Fase 1.
 
 | Endpoint / capacidad | Estado | Implementación / observación |
 | --- | --- | --- |
@@ -22,6 +22,7 @@
 | `GET /users/subscription` | ✅ Implementado | JWT verificado requerido; comparte la proyección del perfil, refresca y persiste cambios de estado de suscripción. |
 | `GET /dwellings/list` | ✅ Implementado | Feed público paginado; soporta filtros de anuncios, incluidos `popular=true` y `recent=true` usados por la app, y conserva la forma de respuesta y presentación de imágenes del contrato Deno. |
 | `GET /dwellings/my-dwellings` | ✅ Implementado | JWT verificado requerido; limita por `user.email` del token, pagina con la respuesta estándar y conserva anuncios propios inactivos, vencidos e importados. |
+| `GET /dwellings/publication-eligibility` | ✅ Implementado | JWT verificado requerido; aplica capacidades del plan, ventana gratuita y anuncios contabilizables; conserva reasons y precio/moneda del add-on del contrato Deno. |
 | `GET /notifications/deliveries` | ✅ Implementado | JWT verificado requerido; filtra por `userId`, ordena `createdAt: -1`, mapea `_id -> id` y omite valores `null`. |
 | `GET /notifications/search-preferences` | ✅ Implementado | JWT verificado requerido; filtra por `userId`, ordena `createdAt: 1`, deriva `EXPIRED` sin escribir y aplica defaults/`withoutNulls`. |
 | `CatalogModule` — lectura interna de capacidades | ✅ Slice interno | Provee el lookup usado por el perfil; `GET /catalog/locations`, `GET /catalog/plans` y `GET /catalog/roof-options` también están implementados; falta currencies. |
@@ -29,14 +30,14 @@
 
 **Base compartida lista parcialmente:** Configuración Zod y Mongo, conexión Mongoose con `autoIndex: false`, `DomainError`/filtro HTTP, `MongoId`, validación Zod, decoradores de autenticación, guard JWT legado y CORS/OpenAPI. No se implementó aún `HealthModule`.
 
-**Verificación de esta iteración:** `npm run lint`, `npm test` (**28 archivos, 69 tests**), `npm run test:e2e` (**14 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
+**Verificación de esta iteración:** `npm run lint`, `npm test` (**30 archivos, 78 tests**), `npm run test:e2e` (**16 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
 
 ### Pendiente inmediato
 
 - Auth: `GET /auth/me`, `POST /auth/verification-otp`, `POST /users/validate-otp`, `POST /users/reset-password`, `POST /users/change-password`.
 - Users: registro/eliminación de FCM, borrado de cuenta y puentes HTML de enlaces profundos.
 - Implementar el endpoint HTTP restante de `catalog` (`currencies`); completar `credits` y las operaciones pendientes de `notifications` (solo los dos GET de lectura están implementados).
-- `GET /dwellings/list` y `GET /dwellings/my-dwellings` ya están implementados; las demás operaciones de Inmuebles se mantienen en la fase posterior correspondiente.
+- `GET /dwellings/list`, `GET /dwellings/my-dwellings` y `GET /dwellings/publication-eligibility` ya están implementados; detalle, creación/edición y demás operaciones de Inmuebles se mantienen en la fase posterior correspondiente.
 - Completar health/readiness y la suite de paridad integral descrita en las etapas 1, 4, 5 y 8.
 
 ---
@@ -88,7 +89,7 @@ Al instanciar `MultiProviderBloc` y montar `MyApp`, la app dispara automáticame
      - `GET /notifications/search-preferences`
 6. **Feed inicial de anuncios (slice de lectura incluido en esta Fase 1)**:
    - Al entrar al flujo principal, `PopularBloc` llama a `GET /dwellings/list?page=1&limit=3&popular=true` y `RecientsBloc` a `GET /dwellings/list?page=1&limit=3&recent=true`.
-   - El feed público y el listado autenticado de anuncios propios devuelven paginación `{ data, total, totalPages, currentPage }`. `MyDwellingsBloc` consulta `GET /dwellings/my-dwellings` para mostrar y paginar los anuncios del usuario; detalle, escritura, likes y administración permanecen en la fase posterior de Inmuebles.
+   - El feed público y el listado autenticado de anuncios propios devuelven paginación `{ data, total, totalPages, currentPage }`. `MyDwellingsBloc` consulta `GET /dwellings/my-dwellings`; el flujo de publicación consulta `GET /dwellings/publication-eligibility` para decidir cobertura y mostrar la opción de add-on. Detalle, escritura, likes y administración permanecen en la fase posterior de Inmuebles.
 
 ### 2.2 Flujos de Cuenta de Usuario y Autenticación
 
@@ -136,7 +137,7 @@ El nuevo API se conectará **a la misma base de datos MongoDB** (`MONGODB_URI`) 
 | `credit_accounts` | `credits` | `_id: ObjectId` | **`userId: String`** (`unique`) | `balanceCredits: Number` (entero ≥ 0) |
 | `searchpreferences` | `notifications` | `_id: ObjectId` | **`userId: String`** | Preferencias de alertas por usuario |
 | `notification_deliveries` | `notifications` | `_id: ObjectId` | **`userId: String`** | Historial de entregas; orden `{ createdAt: -1 }` |
-| `dwellings` *(lectura de feed en Fase 1; demás rutas en fase posterior)* | `dwellings` | `_id: ObjectId` | **`"user.id": String`** | `details[].external_id` se presenta como `public_id`; conservar campos heredados y filtros del feed |
+| `dwellings` *(listados y elegibilidad en Fase 1; demás rutas en fase posterior)* | `dwellings` | `_id: ObjectId` | **`"user.id": String`** | `details[].external_id` se presenta como `public_id`; conservar campos heredados y filtros del feed |
 | `dwellinglikes` *(solo limpieza en Fase 1)* | *(futuro `dwellings`)* | `_id: ObjectId` | **`userId: ObjectId`**, `dwellingId: ObjectId` | Al borrar cuenta, decrementar `likesCount` en `dwellings` ajenos antes de borrar likes |
 | `dwellingviews` *(solo limpieza en Fase 1)* | *(futuro `dwellings`)* | `_id: ObjectId` | **`userId: ObjectId`**, `dwellingId: ObjectId` | Limpiar vistas del usuario al borrar cuenta |
 | `contactmessages` *(solo limpieza en Fase 1)* | *(futuro `contact`)* | `_id: ObjectId` | **`"user.id": String`** | Limpiar mensajes al borrar cuenta |
@@ -232,20 +233,32 @@ src/
     │   │               └── entities/catalog.schemas.ts
     │   └── catalog.module.ts
     │
-     ├── dwellings/                                   # Slices de Fase 1: listados público y propio
-    │   ├── domain/entities/dwelling-listing.entity.ts
+    ├── dwellings/                                   # Slices de Fase 1: listados y elegibilidad
+    │   ├── domain/
+    │   │   ├── entities/dwelling-listing.entity.ts
+    │   │   └── services/publication-eligibility.policy.ts
     │   ├── application/
-    │   │   ├── ports/out/dwelling-listing-repository.port.ts
-    │   │   └── use-cases/list-public-dwellings.use-case.ts
+    │   │   ├── ports/out/
+    │   │   │   ├── dwelling-listing-repository.port.ts
+    │   │   │   └── publication-eligibility.port.ts
+    │   │   └── use-cases/
+    │   │       ├── list-public-dwellings.use-case.ts
+    │   │       ├── list-my-dwellings.use-case.ts
+    │   │       └── get-dwelling-publication-eligibility.use-case.ts
     │   ├── infrastructure/
     │   │   └── adapters/
     │   │       ├── in/http/
     │   │       │   ├── dwellings.controller.ts
-    │   │       │   └── dto/dwelling-list-query.schema.ts
-    │   │       └── out/persistence/
-    │   │           ├── mongoose-dwelling-listing-repository.adapter.ts
-    │   │           ├── entities/dwelling.schema.ts
-    │   │           └── mappers/dwelling-listing-persistence.mapper.ts
+    │   │       │   └── dto/
+    │   │       │       ├── dwelling-list-query.schema.ts
+    │   │       │       └── dwelling-publication-eligibility.http-dto.ts
+    │   │       └── out/
+    │   │           ├── persistence/
+    │   │           │   ├── mongoose-dwelling-listing-repository.adapter.ts
+    │   │           │   ├── mongoose-dwelling-publication-eligibility-repository.adapter.ts
+    │   │           │   ├── entities/dwelling.schema.ts
+    │   │           │   └── mappers/dwelling-listing-persistence.mapper.ts
+    │   │           └── users/in-process-publication-account-lookup.adapter.ts
     │   └── dwellings.module.ts
     │
     ├── credits/                                     # Slice de Fase 1 (lectura y validación de saldo)
@@ -304,7 +317,7 @@ src/
     │   │   └── use-cases/
     │   │       ├── get-user-profile.use-case.ts
     │   │       ├── update-user-profile.use-case.ts
-    │   │       ├── get-user-subscription.use-case.ts
+     │   │       ├── get-user-subscription.use-case.ts              # Exportado para DwellingsModule
     │   │       ├── register-fcm-token.use-case.ts
     │   │       ├── remove-fcm-token.use-case.ts
     │   │       ├── delete-user-account.use-case.ts
@@ -384,7 +397,8 @@ AuthModule ──────► UsersModule ──────► CatalogModule
                        └─────────────► NotificationsModule
 
 MobileAppVersionModule (independiente)
-DwellingsModule (independiente en este slice de lectura)
+DwellingsModule ──► UsersModule ──► CatalogModule
+       └──────────────────────────► CatalogModule
 ```
 
 - **Cero dependencias circulares (`forwardRef` prohibido)**.
@@ -478,7 +492,7 @@ Habilita CORS permitiendo:
 
 ---
 
-## 6. Contratos HTTP Exhaustivos (26 Endpoints Planificados: 14 Implementados y 12 Pendientes)
+## 6. Contratos HTTP Exhaustivos (27 Endpoints Planificados: 15 Implementados y 12 Pendientes)
 
 > **ATENCIÓN A `@HttpCode` EN NESTJS:** En NestJS `@Post()` devuelve `201` por defecto. Cinco endpoints `POST` heredados devuelven **`200`** y están marcados explícitamente con `@HttpCode(200)` abajo. No omitas el decorador.
 
@@ -939,7 +953,7 @@ Habilita CORS permitiendo:
 
 ---
 
-### 6.7 Módulo `dwellings` — Listados Público y Propio (2 endpoints)
+### 6.7 Módulo `dwellings` — Listados y Elegibilidad (3 endpoints)
 
 #### 25. `GET /dwellings/list`
 - **Acceso**: `@Public()`; el feed inicial no requiere JWT.
@@ -995,7 +1009,28 @@ Habilita CORS permitiendo:
   - Incluye todos los anuncios del usuario, aunque estén `INACTIVE`, vencidos o importados. Excluye anuncios de otros usuarios y **no** aplica las restricciones de publicación activa/vigencia propias del feed público.
   - Los filtros de búsqueda aplicables se combinan con el propietario; `recent=true` conserva la ventana móvil de 7 días.
 - **Respuesta `200`**: mismo envoltorio `{ data, total, totalPages, currentPage }` y misma proyección/presentación de anuncios que `GET /dwellings/list`.
-- **Límite de esta fase**: detalle, likes, reportes, elegibilidad, creación/edición/borrado y uploads siguen en la fase posterior de Inmuebles.
+- **Límite de esta fase**: detalle, likes, reportes, creación/edición/borrado y uploads siguen en la fase posterior de Inmuebles.
+
+#### 27. `GET /dwellings/publication-eligibility`
+- **Acceso**: JWT Bearer válido y verificado; sin token responde `401` y un usuario no verificado responde `403 EmailNotVerified`.
+- **Uso en Flutter**: el flujo de publicación llama `PublicationAccessService` antes de crear el anuncio. Si `covered` es `true`, permite continuar; con `PLAN_LIMIT_REACHED` presenta el add-on del plan, y ante `FREE_COVERAGE_UNAVAILABLE` comunica que no hay cobertura gratuita.
+- **Respuesta `200`** (JSON directo; no requiere query ni body):
+  ```json
+  {
+    "covered": false,
+    "reason": "FREE_COVERAGE_UNAVAILABLE",
+    "included": 1,
+    "unlimited": false,
+    "addonPrice": 50,
+    "addonCurrency": "CUP"
+  }
+  ```
+- **Reglas heredadas**:
+  - `included` viene de `catalog_plans.capabilities.publications.included`; `unlimited` es `true` exactamente cuando `included` es `null`.
+  - Con plan destacado activo (`DESTACADO`, `PAID` o `ADMIN`), cuenta anuncios `ACTIVE` de origen `FEATURED_PLAN` que no hayan vencido; cubre mientras el total sea menor que `included`, salvo allowance ilimitado.
+  - Sin plan destacado activo, requiere `startedAt` y estar dentro de `FREE_PLAN_PUBLICATION_WINDOW_DAYS` (máximo además limitado por `expiresAt`). En esa ventana cuenta todos los anuncios del usuario creados desde `startedAt`; cubre mientras el total sea menor que `included`.
+  - Si está cubierto, `reason`, `addonPrice` y `addonCurrency` son `null`. Si no, el reason es `PLAN_LIMIT_REACHED` para plan destacado activo o `FREE_COVERAGE_UNAVAILABLE` en otro caso, y el add-on predeterminado es `50 CUP`.
+- **Dependencias hexagonales**: la cuenta de suscripción se obtiene mediante un outbound port y un ACL que consulta casos de uso públicos de `UsersModule`/`CatalogModule`; el adaptador Mongoose de `dwellings` realiza solo los conteos de anuncios.
 
 ---
 
@@ -1072,7 +1107,7 @@ Validar al arranque con `@nestjs/config` + Zod:
 
 Ejecuta la implementación en estas **9 etapas incrementales**, verificando compilación y tests al cierre de cada una:
 
-> Estado actualizado el 2026-12-25: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (feed público y listado propio de anuncios)**; etapa 4 **parcial (GET /catalog/locations, GET /catalog/plans, GET /catalog/roof-options y slice interno de capacidades completos; currencies pendiente)**; etapa 5 **parcial (GET de notificaciones implementados; créditos y limpieza pendientes)**; etapa 6 **parcial (GET/PATCH de perfil, suscripción y agregado User; restantes operaciones pendientes)**; etapa 7 **parcial (login, registro, estado OTP y guard)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
+> Estado actualizado el 2026-12-25: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (feed público, listado propio y elegibilidad de publicación)**; etapa 4 **parcial (GET /catalog/locations, GET /catalog/plans, GET /catalog/roof-options y slice interno de capacidades completos; currencies pendiente)**; etapa 5 **parcial (GET de notificaciones implementados; créditos y limpieza pendientes)**; etapa 6 **parcial (GET/PATCH de perfil, suscripción y agregado User; restantes operaciones pendientes)**; etapa 7 **parcial (login, registro, estado OTP y guard)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
 
 ### Etapa 1 — Dependencias Base y Shared Kernel (`src/shared/`)
 1. Instalar paquetes necesarios:
@@ -1085,11 +1120,11 @@ Ejecuta la implementación en estas **9 etapas incrementales**, verificando comp
 2. Implementar `GetAppVersionPolicyUseCase`, adaptador Mongoose sobre `mobile_app_version_policies` y controlador `GET /mobile/app-version` con `Cache-Control: no-store`.
 3. Tests unitarios de dominio/use-case + test e2e de política inexistente (`enabled: false`), deshabilitada y activa (verificando ausencia de `updatedBy`).
 
-### Etapa 3 — Módulo `dwellings` (listados público y propio)
+### Etapa 3 — Módulo `dwellings` (listados y elegibilidad)
 1. Implementar `DwellingListing` y `DwellingListingPersistenceMapper` para rehidratar anuncios existentes y conservar la presentación heredada de contactos, valores por defecto y `details[].external_id -> public_id`.
-2. Implementar puerto y adaptador Mongoose de solo lectura sobre `dwellings`, `ListPublicDwellingsUseCase` para `GET /dwellings/list` y `ListMyDwellingsUseCase` para `GET /dwellings/my-dwellings`.
-3. Validar `page`/`limit` con defaults `1`/`3`; mantener filtros Deno en ambos listados. El feed público limita a anuncios activos/no vencidos; el listado propio filtra por el email del JWT e incluye estados inactivos/vencidos.
-4. Tests de dominio/use-case/filtros y e2e para feeds, ownership, estados de publicación, paginación y validación de query. No incluir en esta etapa detalle ni operaciones de escritura.
+2. Implementar los listados `GET /dwellings/list` y `GET /dwellings/my-dwellings`, más `GET /dwellings/publication-eligibility` con política de dominio, puertos de cuenta/conteo, ACL hacia `UsersModule`/`CatalogModule` y adaptador Mongoose.
+3. Validar `page`/`limit` con defaults `1`/`3`; mantener filtros Deno en ambos listados. El feed público limita a anuncios activos/no vencidos; el listado propio filtra por el email del JWT e incluye estados inactivos/vencidos. Elegibilidad conserva ventanas, allowance y conteos del backend Deno.
+4. Tests de dominio/use-case/filtros y e2e para feeds, ownership, estados de publicación, paginación, elegibilidad gratuita/destacada, autenticación verificada y validación de query. No incluir en esta etapa detalle ni operaciones de escritura.
 
 ### Etapa 4 — Módulo `catalog`
 1. Implementar entidades puras y reglas de `publicationAllowance` / `planCodeForSubscription`.

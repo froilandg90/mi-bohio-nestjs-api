@@ -15,6 +15,7 @@ import {
 } from '@nestjs/swagger';
 import { ListMyDwellingsUseCase } from '../../../../application/use-cases/list-my-dwellings.use-case.js';
 import { ListPublicDwellingsUseCase } from '../../../../application/use-cases/list-public-dwellings.use-case.js';
+import { GetDwellingPublicationEligibilityUseCase } from '../../../../application/use-cases/get-dwelling-publication-eligibility.use-case.js';
 import type { AuthenticatedUser } from '../../../../../auth/domain/value-objects/authenticated-user.vo.js';
 import { CurrentUser } from '../../../../../../shared/infrastructure/http/decorators/current-user.decorator.js';
 import { Public } from '../../../../../../shared/infrastructure/http/decorators/public.decorator.js';
@@ -24,6 +25,7 @@ import {
   type DwellingListQueryDto,
 } from './dto/dwelling-list-query.schema.js';
 import { DwellingListHttpDto } from './dto/dwelling-list.http-dto.js';
+import { DwellingPublicationEligibilityHttpDto } from './dto/dwelling-publication-eligibility.http-dto.js';
 
 @ApiTags('dwellings')
 @Controller('dwellings')
@@ -31,6 +33,7 @@ export class DwellingsController {
   constructor(
     private readonly listMyDwellings: ListMyDwellingsUseCase,
     private readonly listPublicDwellings: ListPublicDwellingsUseCase,
+    private readonly getPublicationEligibility: GetDwellingPublicationEligibilityUseCase,
   ) {}
 
   @Public()
@@ -71,6 +74,30 @@ export class DwellingsController {
       total: page.total,
       totalPages: page.totalPages,
       currentPage: page.currentPage,
+    };
+  }
+
+  @Get('publication-eligibility')
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({
+    summary: 'Consultar la cobertura para publicar un anuncio',
+  })
+  @ApiOkResponse({ type: DwellingPublicationEligibilityHttpDto })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido.' })
+  @ApiForbiddenResponse({
+    description: 'El correo electrónico del usuario no está verificado.',
+  })
+  async publicationEligibility(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<DwellingPublicationEligibilityHttpDto> {
+    const eligibility = await this.getPublicationEligibility.execute(user.id);
+    return {
+      covered: eligibility.covered,
+      reason: eligibility.reason,
+      included: eligibility.included,
+      unlimited: eligibility.unlimited,
+      addonPrice: eligibility.addonPrice,
+      addonCurrency: eligibility.addonCurrency,
     };
   }
 }

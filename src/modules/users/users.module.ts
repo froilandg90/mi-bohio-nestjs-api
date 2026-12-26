@@ -42,6 +42,7 @@ import { USER_REPOSITORY_PORT } from './application/ports/out/user-repository.po
     },
   ],
   exports: [
+    GetUserSubscriptionUseCase,
     FindUserForAuthUseCase,
     FindUserByEmailForAuthUseCase,
     CreateUnverifiedUserUseCase,
