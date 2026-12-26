@@ -26,6 +26,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'mibohio-api',
       http: {
+        getUserId: (req) => req.user?.id ?? 'anonymous',
         ignore: [
           { method: 'GET', path: '/health' },
           { method: 'GET', path: '/ready' },
