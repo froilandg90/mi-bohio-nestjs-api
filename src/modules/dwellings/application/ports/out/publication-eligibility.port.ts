@@ -19,6 +19,11 @@ export interface DwellingPublicationEligibilityRepositoryPort {
   countActiveFeaturedListings(
     userId: string,
     referenceDate: Date,
+    excludeDwellingId?: string,
   ): Promise<number>;
-  countListingsCreatedSince(userId: string, startedAt: Date): Promise<number>;
+  countListingsCreatedSince(
+    userId: string,
+    startedAt: Date,
+    excludeDwellingId?: string,
+  ): Promise<number>;
 }

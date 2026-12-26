@@ -53,6 +53,19 @@ import { MongooseDwellingLikeRepositoryAdapter } from './infrastructure/adapters
 import { MongooseDwellingCreateRepositoryAdapter } from './infrastructure/adapters/out/persistence/mongoose-dwelling-create-repository.adapter.js';
 import { InProcessDwellingCatalogLookupAdapter } from './infrastructure/adapters/out/catalog/in-process-dwelling-catalog-lookup.adapter.js';
 import { InProcessDwellingOwnerLookupAdapter } from './infrastructure/adapters/out/users/in-process-dwelling-owner-lookup.adapter.js';
+import { DWELLING_MUTATION_REPOSITORY_PORT } from './application/ports/out/dwelling-mutation-repository.port.js';
+import { DWELLING_REPORT_REPOSITORY_PORT } from './application/ports/out/dwelling-report-repository.port.js';
+import { MongooseDwellingMutationRepositoryAdapter } from './infrastructure/adapters/out/persistence/mongoose-dwelling-mutation-repository.adapter.js';
+import { MongooseDwellingReportRepositoryAdapter } from './infrastructure/adapters/out/persistence/mongoose-dwelling-report-repository.adapter.js';
+import {
+  DwellingReportOrmEntity,
+  DwellingReportSchema,
+} from './infrastructure/adapters/out/persistence/entities/dwelling-report.schema.js';
+import { CreateDwellingReportUseCase } from './application/use-cases/create-dwelling-report.use-case.js';
+import { UpdateDwellingUseCase } from './application/use-cases/update-dwelling.use-case.js';
+import { DeleteDwellingUseCase } from './application/use-cases/delete-dwelling.use-case.js';
+import { ActivateDwellingUseCase } from './application/use-cases/activate-dwelling.use-case.js';
+import { DeactivateDwellingUseCase } from './application/use-cases/deactivate-dwelling.use-case.js';
 
 @Module({
   imports: [
@@ -62,6 +75,7 @@ import { InProcessDwellingOwnerLookupAdapter } from './infrastructure/adapters/o
       { name: DwellingOrmEntity.name, schema: DwellingSchema },
       { name: DwellingLikeOrmEntity.name, schema: DwellingLikeSchema },
       { name: DwellingViewOrmEntity.name, schema: DwellingViewSchema },
+      { name: DwellingReportOrmEntity.name, schema: DwellingReportSchema },
     ]),
   ],
   controllers: [DwellingsController],
@@ -75,6 +89,11 @@ import { InProcessDwellingOwnerLookupAdapter } from './infrastructure/adapters/o
     GetDwellingLikeUseCase,
     ToggleDwellingLikeUseCase,
     CreateDwellingUseCase,
+    CreateDwellingReportUseCase,
+    UpdateDwellingUseCase,
+    DeleteDwellingUseCase,
+    ActivateDwellingUseCase,
+    DeactivateDwellingUseCase,
     {
       provide: DWELLING_LISTING_REPOSITORY_PORT,
       useClass: MongooseDwellingListingRepositoryAdapter,
@@ -110,6 +129,14 @@ import { InProcessDwellingOwnerLookupAdapter } from './infrastructure/adapters/o
     {
       provide: DWELLING_CREATE_REPOSITORY_PORT,
       useClass: MongooseDwellingCreateRepositoryAdapter,
+    },
+    {
+      provide: DWELLING_MUTATION_REPOSITORY_PORT,
+      useClass: MongooseDwellingMutationRepositoryAdapter,
+    },
+    {
+      provide: DWELLING_REPORT_REPOSITORY_PORT,
+      useClass: MongooseDwellingReportRepositoryAdapter,
     },
     {
       provide: DWELLING_CATALOG_LOOKUP_PORT,

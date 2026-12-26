@@ -6,6 +6,16 @@ export class DwellingNotFoundError extends DomainError {
   }
 }
 
+export class DwellingForbiddenError extends DomainError {
+  constructor() {
+    super(
+      'DWELLING_FORBIDDEN',
+      'FORBIDDEN',
+      'No tienes permiso para modificar este anuncio',
+    );
+  }
+}
+
 export class DwellingNotVisibleError extends DomainError {
   constructor(forbidden: boolean) {
     super(

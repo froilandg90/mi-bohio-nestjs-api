@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Dwelling } from './dwelling.entity.js';
+import { DwellingListing } from './dwelling-listing.entity.js';
 
 const input = {
   location: { address: 'Calle 1', division: 'Centro', town: 'Playa', province: 'La Habana' },
@@ -80,5 +81,44 @@ describe('Dwelling creation aggregate', () => {
       createdAt: new Date('2026-12-26T01:00:00.000Z'),
       location: input.location,
     });
+  });
+
+  it('applies partial edits without losing omitted fields and accepts null price markers', () => {
+    const listing = DwellingListing.reconstitute({
+      id: '66f000000000000000000001',
+      location: input.location,
+      contact: input.contact,
+      contacts: [input.contact],
+      details: [{ place: 'Fachada', amount: 1 }],
+      features: { category: 'casa', floor: 1 },
+      roof: {
+        composition: 'COMPLETE',
+        sections: [{ materialCode: 'HORMIGON', conditionCode: 'BUENO', places: [] }],
+      },
+      listingType: 'venta',
+      user: input.user,
+      price: 25000,
+      currency: 'CUP',
+      exchangeRequirements: 'Permuta por apartamento',
+      likesCount: 2,
+      popular: true,
+      publicationStatus: 'ACTIVE',
+      publicationSource: 'FREE',
+      source: 'M’Bohio',
+      link: '',
+      viewsCount: 4,
+    }).toPrimitives();
+
+    expect(Dwelling.applyUpdate(listing, {
+      price: null,
+      currency: null,
+      remark: 'Actualizado',
+    })).toMatchObject({
+      price: null,
+      currency: null,
+      remark: 'Actualizado',
+    });
+    expect(Dwelling.applyUpdate(listing, { remark: 'Actualizado' }))
+      .not.toHaveProperty('price');
   });
 });

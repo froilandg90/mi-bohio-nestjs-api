@@ -1,4 +1,5 @@
 import { InvalidDwellingDataError } from '../errors/dwelling.errors.js';
+import type { DwellingListingProps } from './dwelling-listing.entity.js';
 
 export type DwellingListingType = 'venta' | 'permuta' | 'ambas';
 export type DwellingPublicationStatus = 'ACTIVE' | 'INACTIVE';
@@ -79,6 +80,22 @@ export interface DwellingProps {
   activeUntil?: Date;
   addonPrice?: number;
   addonCurrency?: string;
+}
+
+export interface DwellingUpdateInput {
+  location?: Record<string, unknown>;
+  remark?: string;
+  price?: number | null;
+  currency?: string | null;
+  contact?: DwellingContact;
+  contacts?: DwellingContact[];
+  details?: Array<Record<string, unknown> & { place: string; amount: number }>;
+  features?: Record<string, unknown>;
+  roof?: DwellingCreationInput['roof'];
+  listingType?: DwellingListingType;
+  exchangeRequirements?: string;
+  source?: DwellingSource;
+  link?: string;
 }
 
 const SOURCES = new Set<DwellingSource>([
@@ -184,6 +201,102 @@ export class Dwelling {
       addonPrice: input.addonPrice,
       addonCurrency: input.addonCurrency,
     });
+  }
+
+  static applyUpdate(
+    current: DwellingListingProps,
+    input: DwellingUpdateInput,
+  ): Record<string, unknown> {
+    const source = input.source ?? current.source as DwellingSource;
+    if (!SOURCES.has(source)) {
+      throw new InvalidDwellingDataError('La fuente del anuncio no es válida');
+    }
+
+    const update: Record<string, unknown> = {};
+    if (input.location !== undefined) update.location = { ...input.location };
+    if (input.remark !== undefined) update.remark = input.remark;
+    if (input.price !== undefined) update.price = input.price;
+    if (input.currency !== undefined) {
+      update.currency = input.currency?.trim().toUpperCase() ?? null;
+    }
+    if (input.listingType !== undefined) {
+      update.listingType = input.listingType;
+    }
+    if (input.exchangeRequirements !== undefined) {
+      update.exchangeRequirements = input.listingType === 'venta'
+        ? null
+        : input.exchangeRequirements;
+    } else if (input.listingType === 'venta') {
+      update.exchangeRequirements = null;
+    }
+
+    if (
+      input.contacts !== undefined ||
+      input.contact !== undefined ||
+      input.source !== undefined
+    ) {
+      const sourceContacts = input.contacts !== undefined
+        ? input.contacts
+        : input.contact
+          ? [input.contact]
+          : current.contacts.length > 0
+            ? current.contacts
+            : [current.contact];
+      const contacts = normalizeContacts(sourceContacts, source);
+      update.contact = contacts[0];
+      update.contacts = contacts;
+    }
+
+    if (input.details !== undefined) {
+      if (input.details.some((detail) =>
+        typeof detail.place !== 'string' ||
+        typeof detail.amount !== 'number' ||
+        !Number.isFinite(detail.amount)
+      )) {
+        throw new InvalidDwellingDataError(
+          'Los detalles del anuncio no son válidos',
+        );
+      }
+      update.details = input.details.map((detail) => {
+        const externalId = detail.external_id ?? detail.public_id;
+        const { public_id: _publicId, ...rest } = detail;
+        return {
+          ...rest,
+          ...(typeof externalId === 'string' ? { external_id: externalId } : {}),
+        };
+      });
+    }
+
+    if (input.features !== undefined) {
+      update.features = { ...current.features, ...input.features };
+    }
+
+    if (input.roof !== undefined) {
+      try {
+        update.roof = normalizeRoof(input.roof);
+      } catch (error) {
+        throw new InvalidDwellingDataError(
+          error instanceof Error
+            ? error.message
+            : 'Los datos del techo no son válidos',
+        );
+      }
+    }
+
+    if (input.source !== undefined || input.link !== undefined) {
+      const link = source === 'M’Bohio'
+        ? ''
+        : (input.link ?? current.link).trim();
+      if (source !== 'M’Bohio' && !isHttpUrl(link)) {
+        throw new InvalidDwellingDataError(
+          'El enlace del anuncio externo no es válido',
+        );
+      }
+      update.source = source;
+      update.link = link;
+    }
+
+    return update;
   }
 
   attachImages(images: DwellingImage[]): void {

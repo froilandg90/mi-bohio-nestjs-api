@@ -31,6 +31,9 @@ import {
   DwellingViewOrmEntity,
 } from '../src/modules/dwellings/infrastructure/adapters/out/persistence/entities/dwelling-view.schema.js';
 import {
+  DwellingReportOrmEntity,
+} from '../src/modules/dwellings/infrastructure/adapters/out/persistence/entities/dwelling-report.schema.js';
+import {
   CatalogPlanOrmEntity,
 } from '../src/modules/catalog/infrastructure/adapters/out/persistence/entities/catalog-plan.schema.js';
 import {
@@ -104,6 +107,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
   let dwellingModel: Model<DwellingOrmEntity>;
   let dwellingLikeModel: Model<DwellingLikeOrmEntity>;
   let dwellingViewModel: Model<DwellingViewOrmEntity>;
+  let dwellingReportModel: Model<DwellingReportOrmEntity>;
   let notificationDeliveryModel: Model<NotificationDeliveryOrmEntity>;
   let searchPreferenceModel: Model<SearchPreferenceOrmEntity>;
   let catalogPlanModel: Model<CatalogPlanOrmEntity>;
@@ -153,6 +157,9 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     );
     dwellingViewModel = app.get<Model<DwellingViewOrmEntity>>(
       getModelToken(DwellingViewOrmEntity.name),
+    );
+    dwellingReportModel = app.get<Model<DwellingReportOrmEntity>>(
+      getModelToken(DwellingReportOrmEntity.name),
     );
     await dwellingLikeModel.collection.createIndex(
       { dwellingId: 1, userId: 1 },
@@ -290,6 +297,14 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       '/catalog/roof-options': { get: expect.any(Object) },
       '/dwellings/my-dwellings': { get: expect.any(Object) },
       '/dwellings/publication-eligibility': { get: expect.any(Object) },
+      '/dwellings/{id}': {
+        get: expect.any(Object),
+        patch: expect.any(Object),
+        delete: expect.any(Object),
+      },
+      '/dwellings/{id}/report': { post: expect.any(Object) },
+      '/dwellings/{id}/activate': { patch: expect.any(Object) },
+      '/dwellings/{id}/deactivate': { patch: expect.any(Object) },
       '/users/profile': {
         get: expect.any(Object),
         patch: expect.any(Object),
@@ -996,6 +1011,318 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     expect(finalState.body.likesCount).toBe(
       await dwellingLikeModel.countDocuments({ dwellingId: dwelling._id }),
     );
+  });
+
+  it('creates dwelling reports with verified auth and the mobile response contract', async () => {
+    const ownerId = new Types.ObjectId().toString();
+    const reporterId = new Types.ObjectId().toString();
+    const dwelling = await dwellingModel.create(
+      dwellingFixture({
+        user: {
+          id: ownerId,
+          name: 'Report owner',
+          email: 'report-owner@example.com',
+        },
+      }),
+    );
+    const dwellingId = String(dwelling._id);
+    const token = await createVerifiedToken(
+      reporterId,
+      'reporter@example.com',
+      jwtSecret,
+    );
+    const unverifiedToken = await new SignJWT({
+      email: 'reporter@example.com',
+      username: '',
+      verified: false,
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(reporterId)
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(jwtSecret));
+
+    await request(app.getHttpServer())
+      .post(`/dwellings/${dwellingId}/report`)
+      .send({ reason: 'NO DISPONIBLE' })
+      .expect(401);
+    await request(app.getHttpServer())
+      .post(`/dwellings/${dwellingId}/report`)
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .send({ reason: 'NO DISPONIBLE' })
+      .expect(403);
+    await request(app.getHttpServer())
+      .post(`/dwellings/${dwellingId}/report`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ reason: 'INVALID' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/dwellings/not-an-object-id/report')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ reason: 'OTROS' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/dwellings/${new Types.ObjectId().toString()}/report`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ reason: 'OTROS' })
+      .expect(404);
+
+    const response = await request(app.getHttpServer())
+      .post(`/dwellings/${dwellingId}/report`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        reason: 'NO DISPONIBLE',
+        description: '  Ya fue vendida  ',
+      })
+      .expect(201);
+    expect(response.body).toMatchObject({
+      id: expect.any(String),
+      dwellingId,
+      dwellingOwner: {
+        id: ownerId,
+        name: 'Report owner',
+        email: 'report-owner@example.com',
+      },
+      reporter: {
+        id: reporterId,
+        email: 'reporter@example.com',
+      },
+      reason: 'NO DISPONIBLE',
+      description: 'Ya fue vendida',
+      createdAt: expect.any(String),
+    });
+    expect(
+      await dwellingReportModel.countDocuments({ dwellingId }),
+    ).toBe(1);
+  });
+
+  it('patches owned dwellings partially, supports multipart image replacement, and removes only replaced files', async () => {
+    const ownerId = new Types.ObjectId().toString();
+    const otherId = new Types.ObjectId().toString();
+    const email = 'dwelling-update-owner@example.com';
+    const dwelling = await dwellingModel.create(
+      dwellingFixture({
+        user: { id: ownerId, name: 'Update owner', email },
+        details: [{
+          place: 'Sala',
+          amount: 1,
+          url: 'https://images.example/old.jpg',
+          external_id: 'vivienda360/old',
+        }],
+      }),
+    );
+    const dwellingId = String(dwelling._id);
+    const token = await createVerifiedToken(ownerId, email, jwtSecret);
+    const otherToken = await createVerifiedToken(
+      otherId,
+      'different-owner@example.com',
+      jwtSecret,
+    );
+
+    await request(app.getHttpServer())
+      .patch(`/dwellings/${dwellingId}`)
+      .send({ remark: 'Updated by owner' })
+      .expect(401);
+    await request(app.getHttpServer())
+      .patch(`/dwellings/${dwellingId}`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .send({ remark: 'Must not update' })
+      .expect(403);
+    await request(app.getHttpServer())
+      .patch('/dwellings/not-an-object-id')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ remark: 'Invalid id' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .patch(`/dwellings/${new Types.ObjectId().toString()}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ remark: 'Missing dwelling' })
+      .expect(404);
+
+    const partial = await request(app.getHttpServer())
+      .patch(`/dwellings/${dwellingId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ remark: 'Updated by owner', price: null, currency: null })
+      .expect(200);
+    expect(partial.body).toMatchObject({
+      id: dwellingId,
+      remark: 'Updated by owner',
+    });
+    const storedPartial = await dwellingModel.findById(dwelling._id).lean()
+      .exec();
+    expect(storedPartial?.price).toBeNull();
+    expect(storedPartial?.currency).toBeNull();
+
+    imageStorage.deleteImage.mockClear();
+    imageUploader.uploadImage.mockClear();
+    const multipart = await request(app.getHttpServer())
+      .patch(`/dwellings/${dwellingId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .field('details[0][place]', 'Sala')
+      .field('details[0][amount]', '1')
+      .attach('files', Buffer.from([0xff, 0xd8, 0xff, 0x00]), {
+        filename: 'new-living-room.jpg',
+        contentType: 'image/jpeg',
+      });
+    expect(multipart.status, JSON.stringify(multipart.body)).toBe(200);
+    expect(multipart.body.details[0]).toMatchObject({
+      url: 'https://images.example/home.jpg',
+      public_id: 'vivienda360/test-home',
+    });
+    expect(imageUploader.uploadImage).toHaveBeenCalledOnce();
+    expect(imageStorage.deleteImage).toHaveBeenCalledExactlyOnceWith(
+      'vivienda360/old',
+    );
+  });
+
+  it('activates and deactivates owned dwellings after recalculating coverage', async () => {
+    const user = await userModel.create({
+      email: 'dwelling-publication-owner@example.com',
+      password: 'unused-test-hash',
+      name: 'Publication owner',
+      isActive: true,
+      fcmTokens: [],
+      subscription: {
+        plan: 'FREE',
+        status: 'ACTIVE',
+        startedAt: new Date(Date.now() - 86_400_000),
+        expiresAt: new Date(Date.now() + 29 * 86_400_000),
+        ads: [],
+      },
+    });
+    const userId = user._id.toString();
+    const token = await createVerifiedToken(
+      userId,
+      user.email,
+      jwtSecret,
+    );
+    const otherToken = await createVerifiedToken(
+      new Types.ObjectId().toString(),
+      'other-publication-owner@example.com',
+      jwtSecret,
+    );
+    const first = await dwellingModel.create(
+      dwellingFixture({
+        user: { id: userId, name: 'Publication owner', email: user.email },
+        publicationStatus: 'INACTIVE',
+        publicationSource: 'FREE',
+      }),
+    );
+    const firstId = String(first._id);
+    await request(app.getHttpServer())
+      .patch(`/dwellings/${firstId}/activate`)
+      .expect(401);
+    await request(app.getHttpServer())
+      .patch(`/dwellings/${firstId}/activate`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(403);
+    const activated = await request(app.getHttpServer())
+      .patch(`/dwellings/${firstId}/activate`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(activated.body).toMatchObject({
+      id: String(first._id),
+      publicationStatus: 'ACTIVE',
+      publicationSource: 'FREE',
+    });
+
+    const deactivated = await request(app.getHttpServer())
+      .patch(`/dwellings/${firstId}/deactivate`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(deactivated.body.publicationStatus).toBe('INACTIVE');
+
+    const second = await dwellingModel.create(
+      dwellingFixture({
+        user: { id: userId, name: 'Publication owner', email: user.email },
+        publicationStatus: 'INACTIVE',
+        publicationSource: 'FREE',
+      }),
+    );
+    const secondId = String(second._id);
+    const exhausted = await request(app.getHttpServer())
+      .patch(`/dwellings/${secondId}/activate`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(400);
+    expect(exhausted.body.message).toBe(
+      'El plan vigente no permite activar este anuncio',
+    );
+    expect(
+      (await dwellingModel.findById(second._id).lean().exec())
+        ?.publicationStatus,
+    ).toBe('INACTIVE');
+  });
+
+  it('deletes only an owned dwelling, images, likes, and views while retaining reports', async () => {
+    const ownerId = new Types.ObjectId().toString();
+    const viewerId = new Types.ObjectId();
+    const email = 'dwelling-delete-owner@example.com';
+    const dwelling = await dwellingModel.create(
+      dwellingFixture({
+        user: { id: ownerId, name: 'Delete owner', email },
+        details: [{
+          place: 'Sala',
+          amount: 1,
+          url: 'https://images.example/to-delete.jpg',
+          external_id: 'vivienda360/delete-me',
+        }],
+        likesCount: 1,
+        viewsCount: 1,
+      }),
+    );
+    const dwellingId = String(dwelling._id);
+    const token = await createVerifiedToken(ownerId, email, jwtSecret);
+    const otherToken = await createVerifiedToken(
+      new Types.ObjectId().toString(),
+      'other-delete-owner@example.com',
+      jwtSecret,
+    );
+    await connection.collection('dwellinglikes').insertOne({
+      dwellingId: dwelling._id,
+      userId: viewerId,
+    });
+    await connection.collection('dwellingviews').insertOne({
+      dwellingId: dwelling._id,
+      userId: viewerId,
+    });
+    await dwellingReportModel.create({
+      dwellingId,
+      dwellingOwner: { id: ownerId, email },
+      reporter: { id: viewerId.toString(), email: 'viewer@example.com' },
+      reason: 'OTROS',
+    });
+    imageStorage.deleteImage.mockClear();
+
+    await request(app.getHttpServer())
+      .delete(`/dwellings/${dwellingId}`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(403);
+    await request(app.getHttpServer())
+      .delete(`/dwellings/${new Types.ObjectId().toString()}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(404);
+    const response = await request(app.getHttpServer())
+      .delete(`/dwellings/${dwellingId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(response.body).toEqual({
+      message: 'Vivienda eliminada correctamente',
+    });
+    expect(imageStorage.deleteImage).toHaveBeenCalledExactlyOnceWith(
+      'vivienda360/delete-me',
+    );
+    expect(await dwellingModel.exists({ _id: dwelling._id })).toBeNull();
+    expect(
+      await connection.collection('dwellinglikes').countDocuments({
+        dwellingId: dwelling._id,
+      }),
+    ).toBe(0);
+    expect(
+      await connection.collection('dwellingviews').countDocuments({
+        dwellingId: dwelling._id,
+      }),
+    ).toBe(0);
+    expect(await dwellingReportModel.countDocuments({ dwellingId })).toBe(1);
   });
 
   it('creates JSON and multipart dwellings, recalculating coverage and assigning uploads in order', async () => {
