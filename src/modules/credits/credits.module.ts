@@ -8,6 +8,7 @@ import {
   CreditAccountSchema,
 } from './infrastructure/adapters/out/persistence/entities/credit-account.schema.js';
 import { MongooseCreditAccountRepositoryAdapter } from './infrastructure/adapters/out/persistence/mongoose-credit-account-repository.adapter.js';
+import { CreditAccountController } from './infrastructure/adapters/in/http/credit-account.controller.js';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { MongooseCreditAccountRepositoryAdapter } from './infrastructure/adapter
       { name: CreditAccountOrmEntity.name, schema: CreditAccountSchema },
     ]),
   ],
+  controllers: [CreditAccountController],
   providers: [
     GetUserCreditBalanceUseCase,
     DeleteUserCreditAccountUseCase,

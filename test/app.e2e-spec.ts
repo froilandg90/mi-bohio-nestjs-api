@@ -2037,6 +2037,55 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     expect(imageStorage.deleteImage).not.toHaveBeenCalled();
   });
 
+  it('returns the authenticated user credit balance, defaulting to zero', async () => {
+    await request(app.getHttpServer())
+      .get('/me/credit-account')
+      .expect(401);
+
+    const userId = new Types.ObjectId().toString();
+    const unverifiedToken = await new SignJWT({
+      email: 'credit-balance@example.com',
+      username: '',
+      verified: false,
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(userId)
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(jwtSecret));
+    await request(app.getHttpServer())
+      .get('/me/credit-account')
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .expect(403);
+
+    const noAccountToken = await createVerifiedToken(
+      userId,
+      'credit-balance@example.com',
+      jwtSecret,
+    );
+    const noAccount = await request(app.getHttpServer())
+      .get('/me/credit-account')
+      .set('Authorization', `Bearer ${noAccountToken}`)
+      .expect(200);
+    expect(noAccount.body).toEqual({ balanceCredits: 0 });
+
+    const fundedUserId = new Types.ObjectId().toString();
+    await creditAccountModel.create({
+      userId: fundedUserId,
+      balanceCredits: 17,
+    });
+    const fundedToken = await createVerifiedToken(
+      fundedUserId,
+      'funded-credit-user@example.com',
+      jwtSecret,
+    );
+    const funded = await request(app.getHttpServer())
+      .get('/me/credit-account')
+      .set('Authorization', `Bearer ${fundedToken}`)
+      .expect(200);
+    expect(funded.body).toEqual({ balanceCredits: 17 });
+  });
+
   it('deletes the user and cascades associated account data', async () => {
     const user = await userModel.create({
       email: `account-delete-${new Types.ObjectId().toString()}@example.com`,
