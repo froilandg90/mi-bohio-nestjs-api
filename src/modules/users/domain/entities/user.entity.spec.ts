@@ -54,6 +54,18 @@ describe('User subscription state', () => {
     expect(user.address).toBe(' ');
   });
 
+  it('marks a user as active after verifying their email', () => {
+    const user = User.createUnverified({
+      email: 'person@example.com',
+      passwordHash: 'hash',
+      now,
+    });
+
+    user.verifyEmail();
+
+    expect(user.isActive).toBe(true);
+  });
+
   it('advances expired free subscription windows in 30-day periods', () => {
     const user = User.reconstitute({
       id: '66f000000000000000000001',

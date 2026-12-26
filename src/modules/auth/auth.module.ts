@@ -17,8 +17,11 @@ import { GetVerificationStatusUseCase } from './application/use-cases/get-verifi
 import { LoginUserUseCase } from './application/use-cases/login-user.use-case.js';
 import { RegisterUserUseCase } from './application/use-cases/register-user.use-case.js';
 import { ResetPasswordUseCase } from './application/use-cases/reset-password.use-case.js';
+import { ResendVerificationOtpUseCase } from './application/use-cases/resend-verification-otp.use-case.js';
+import { ValidateVerificationOtpUseCase } from './application/use-cases/validate-verification-otp.use-case.js';
 import { AuthController } from './infrastructure/adapters/in/http/auth.controller.js';
 import { UsersPasswordController } from './infrastructure/adapters/in/http/users-password.controller.js';
+import { UsersVerificationController } from './infrastructure/adapters/in/http/users-verification.controller.js';
 import { JwtAuthGuard } from './infrastructure/adapters/in/http/guards/jwt-auth.guard.js';
 import { JoseTokenServiceAdapter } from './infrastructure/adapters/out/jwt/jose-token-service.adapter.js';
 import { EmailTemplateRenderer } from './infrastructure/adapters/out/mail/email-template.renderer.js';
@@ -57,13 +60,19 @@ import { InProcessUserIdentityAdapter } from './infrastructure/adapters/out/user
       },
     ]),
   ],
-  controllers: [AuthController, UsersPasswordController],
+  controllers: [
+    AuthController,
+    UsersPasswordController,
+    UsersVerificationController,
+  ],
   providers: [
     LoginUserUseCase,
     RegisterUserUseCase,
     ResetPasswordUseCase,
     ChangePasswordUseCase,
     GetVerificationStatusUseCase,
+    ResendVerificationOtpUseCase,
+    ValidateVerificationOtpUseCase,
     {
       provide: AUTH_USER_IDENTITY_PORT,
       useClass: InProcessUserIdentityAdapter,

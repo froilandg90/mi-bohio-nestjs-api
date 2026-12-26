@@ -2,9 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { CreateUnverifiedUserUseCase } from '../../../../../users/application/use-cases/create-unverified-user.use-case.js';
 import { FindUserByEmailForAuthUseCase } from '../../../../../users/application/use-cases/find-user-by-email-for-auth.use-case.js';
 import { FindUserForAuthUseCase } from '../../../../../users/application/use-cases/find-user-for-auth.use-case.js';
-import { UserAlreadyExistsError } from '../../../../../users/domain/errors/user.errors.js';
+import { VerifyUserEmailUseCase } from '../../../../../users/application/use-cases/verify-user-email.use-case.js';
+import {
+  UserAlreadyExistsError,
+  UserNotFoundError,
+} from '../../../../../users/domain/errors/user.errors.js';
 import type { AuthUserIdentityPort } from '../../../../application/ports/out/auth-user-identity.port.js';
-import { EmailAlreadyInUseError } from '../../../../domain/errors/auth.errors.js';
+import {
+  AuthUserNotFoundError,
+  EmailAlreadyInUseError,
+} from '../../../../domain/errors/auth.errors.js';
 import type { AuthUserIdentity } from '../../../../domain/value-objects/authenticated-user.vo.js';
 
 @Injectable()
@@ -13,6 +20,7 @@ export class InProcessUserIdentityAdapter implements AuthUserIdentityPort {
     private readonly findUserByEmail: FindUserByEmailForAuthUseCase,
     private readonly findUserById: FindUserForAuthUseCase,
     private readonly createUser: CreateUnverifiedUserUseCase,
+    private readonly verifyUserEmail: VerifyUserEmailUseCase,
   ) {}
 
   async findByEmail(email: string): Promise<AuthUserIdentity | null> {
@@ -43,6 +51,27 @@ export class InProcessUserIdentityAdapter implements AuthUserIdentityPort {
       passwordHash: user.passwordHash,
       isActive: user.isActive,
     };
+  }
+
+  async verifyEmail(id: string): Promise<AuthUserIdentity> {
+    try {
+      const user = await this.verifyUserEmail.execute(id);
+      if (!user.id) {
+        throw new AuthUserNotFoundError();
+      }
+
+      return {
+        id: user.id,
+        email: user.email,
+        username: user.name ?? '',
+        isActive: user.isActive,
+      };
+    } catch (error) {
+      if (error instanceof UserNotFoundError) {
+        throw new AuthUserNotFoundError();
+      }
+      throw error;
+    }
   }
 
   async createUnverified(input: {

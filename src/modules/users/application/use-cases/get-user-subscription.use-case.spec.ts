@@ -16,6 +16,7 @@ describe('GetUserSubscriptionUseCase', () => {
     createUnverified: vi.fn(),
     save,
     savePassword: vi.fn(),
+    verifyEmail: vi.fn(),
     updateProfile: vi.fn(),
   };
   const planCapabilities: PlanCapabilitiesLookupPort = {

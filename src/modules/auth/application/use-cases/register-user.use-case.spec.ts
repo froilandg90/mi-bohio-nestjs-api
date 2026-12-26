@@ -26,6 +26,7 @@ describe('RegisterUserUseCase', () => {
   const users: AuthUserIdentityPort = {
     findByEmail,
     findById: vi.fn(),
+    verifyEmail: vi.fn(),
     createUnverified: createUser,
   };
   const passwords: PasswordHasherPort = {
@@ -36,6 +37,8 @@ describe('RegisterUserUseCase', () => {
   const verificationTokens: VerificationTokenRepositoryPort = {
     replaceForUser,
     findByUserId: findTokenByUserId,
+    delete: vi.fn(),
+    consume: vi.fn(),
   };
   const emails: AuthEmailSenderPort = { sendVerification, sendPasswordReset };
   const tokens: TokenServicePort = {

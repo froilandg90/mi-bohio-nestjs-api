@@ -12,14 +12,19 @@ describe('GetVerificationStatusUseCase', () => {
     vi.fn<VerificationTokenRepositoryPort['replaceForUser']>();
   const findByUserId =
     vi.fn<VerificationTokenRepositoryPort['findByUserId']>();
+  const deleteToken = vi.fn<VerificationTokenRepositoryPort['delete']>();
+  const consumeToken = vi.fn<VerificationTokenRepositoryPort['consume']>();
   const users: AuthUserIdentityPort = {
     findByEmail,
     findById,
+    verifyEmail: vi.fn(),
     createUnverified,
   };
   const tokens: VerificationTokenRepositoryPort = {
     replaceForUser,
     findByUserId,
+    delete: deleteToken,
+    consume: consumeToken,
   };
   let useCase: GetVerificationStatusUseCase;
 

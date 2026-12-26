@@ -1372,6 +1372,97 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       })
       .expect(200);
   });
+
+  it('resends an OTP and verifies the account with one-time token semantics', async () => {
+    const login = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({
+        email: 'test.user@example.com',
+        password: 'authenticated-password',
+      })
+      .expect(200);
+    expect(login.body.verified).toBe(false);
+
+    const resend = await request(app.getHttpServer())
+      .post('/auth/verification-otp')
+      .set('Authorization', `Bearer ${login.body.access_token as string}`)
+      .expect(201);
+    expect(resend.body).toMatchObject({
+      message: 'Código de verificación reenviado',
+      expiresAt: expect.any(String),
+    });
+    expect(sentVerificationEmails).toHaveLength(2);
+    expect(sentVerificationEmails[1]).toMatchObject({
+      userId: registeredUserId,
+      email: 'test.user@example.com',
+      otp: expect.stringMatching(/^\d{6}$/),
+    });
+
+    let otpDocument = await verificationTokenModel
+      .findOne({ userId: registeredUserId })
+      .lean()
+      .exec();
+    expect(otpDocument?.token).toBe(sentVerificationEmails[1]?.otp);
+    expect(otpDocument?.expiresAt.toISOString()).toBe(resend.body.expiresAt);
+
+    await verificationTokenModel.updateOne(
+      { userId: registeredUserId },
+      { $set: { expiresAt: new Date(Date.now() - 1_000) } },
+    ).exec();
+    await request(app.getHttpServer())
+      .post('/users/validate-otp')
+      .send({
+        userId: registeredUserId,
+        otp: sentVerificationEmails[1]?.otp,
+      })
+      .expect(400)
+      .expect(({ body }) =>
+        expect(body.message).toBe('El código de verificación ha expirado'),
+      );
+    expect(
+      await verificationTokenModel.countDocuments({ userId: registeredUserId }),
+    ).toBe(0);
+
+    await request(app.getHttpServer())
+      .post('/auth/verification-otp')
+      .set('Authorization', `Bearer ${login.body.access_token as string}`)
+      .expect(201);
+    expect(sentVerificationEmails).toHaveLength(3);
+    const freshOtp = sentVerificationEmails[2]!.otp;
+    const wrongOtp = `${freshOtp[0] === '0' ? '1' : '0'}${freshOtp.slice(1)}`;
+
+    await request(app.getHttpServer())
+      .post('/users/validate-otp')
+      .send({ userId: registeredUserId, otp: wrongOtp })
+      .expect(400)
+      .expect(({ body }) =>
+        expect(body.message).toBe('El código de verificación es incorrecto'),
+      );
+    expect(
+      await verificationTokenModel.countDocuments({ userId: registeredUserId }),
+    ).toBe(1);
+
+    const verified = await request(app.getHttpServer())
+      .post('/users/validate-otp')
+      .send({ userId: registeredUserId, otp: freshOtp })
+      .expect(200);
+    expect(verified.body).toMatchObject({
+      message: 'Cuenta verificada exitosamente',
+      id: registeredUserId,
+      access_token: expect.any(String),
+      verified: true,
+    });
+    expect(
+      await verificationTokenModel.countDocuments({ userId: registeredUserId }),
+    ).toBe(0);
+    expect((await userModel.findById(registeredUserId).lean().exec())?.isActive)
+      .toBe(true);
+
+    await request(app.getHttpServer())
+      .get('/users/profile')
+      .set('Authorization', `Bearer ${verified.body.access_token as string}`)
+      .expect(200);
+  });
 });
 
 function dwellingFixture(

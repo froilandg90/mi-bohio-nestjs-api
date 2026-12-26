@@ -121,6 +121,10 @@ export class User {
     this.props.passwordHash = passwordHash;
   }
 
+  verifyEmail(): void {
+    this.props.isActive = true;
+  }
+
   refreshSubscriptionState(referenceDate: Date = new Date()): boolean {
     if (this.renewAdminPlanIfExpired(referenceDate)) {
       return true;

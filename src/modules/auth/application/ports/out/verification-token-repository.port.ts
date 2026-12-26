@@ -10,4 +10,6 @@ export interface VerificationTokenRepositoryPort {
     token: VerificationToken,
   ): Promise<void>;
   findByUserId(userId: string): Promise<VerificationToken | null>;
+  delete(token: VerificationToken): Promise<void>;
+  consume(token: VerificationToken): Promise<boolean>;
 }

@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { GetVerificationStatusUseCase } from '../../../../application/use-cases/get-verification-status.use-case.js';
 import { LoginUserUseCase } from '../../../../application/use-cases/login-user.use-case.js';
 import { RegisterUserUseCase } from '../../../../application/use-cases/register-user.use-case.js';
+import { ResendVerificationOtpUseCase } from '../../../../application/use-cases/resend-verification-otp.use-case.js';
 import type { AuthenticatedUser } from '../../../../domain/value-objects/authenticated-user.vo.js';
 import { AllowUnverified } from '../../../../../../shared/infrastructure/http/decorators/allow-unverified.decorator.js';
 import { CurrentUser } from '../../../../../../shared/infrastructure/http/decorators/current-user.decorator.js';
@@ -28,6 +29,7 @@ import { ZodValidationPipe } from '../../../../../../shared/infrastructure/http/
 import {
   LoginResponseHttpDto,
   RegisterResponseHttpDto,
+  VerificationResendHttpDto,
   VerificationStatusHttpDto,
 } from './dto/auth.http-dto.js';
 
@@ -54,6 +56,7 @@ export class AuthController {
     private readonly loginUser: LoginUserUseCase,
     private readonly registerUser: RegisterUserUseCase,
     private readonly getVerificationStatus: GetVerificationStatusUseCase,
+    private readonly resendVerificationOtp: ResendVerificationOtpUseCase,
   ) {}
 
   @Public()
@@ -119,4 +122,23 @@ export class AuthController {
       otpExpiresAt: status.otpExpiresAt?.toISOString() ?? null,
     };
   }
+
+  @AllowUnverified()
+  @Post('verification-otp')
+  @HttpCode(HttpStatus.CREATED)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'Reenviar el código de verificación por correo' })
+  @ApiCreatedResponse({ type: VerificationResendHttpDto })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido.' })
+  async resendVerificationCode(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<VerificationResendHttpDto> {
+    const result = await this.resendVerificationOtp.execute(user.id);
+    return {
+      message: result.message,
+      expiresAt: result.expiresAt.toISOString(),
+    };
+  }
+
 }

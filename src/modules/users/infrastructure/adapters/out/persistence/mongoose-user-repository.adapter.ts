@@ -96,6 +96,17 @@ export class MongooseUserRepositoryAdapter implements UserRepositoryPort {
     return result.matchedCount > 0;
   }
 
+  async verifyEmail(id: string): Promise<boolean> {
+    const mongoId = MongoId.create(id);
+    const result = await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(mongoId.value) },
+        { $set: { isActive: true } },
+      )
+      .exec();
+    return result.matchedCount > 0;
+  }
+
   async updateProfile(
     id: string,
     changes: UserProfileUpdate,

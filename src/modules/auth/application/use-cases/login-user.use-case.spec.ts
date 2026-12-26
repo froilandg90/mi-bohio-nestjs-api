@@ -18,6 +18,7 @@ describe('LoginUserUseCase', () => {
   const users: AuthUserIdentityPort = {
     findByEmail,
     findById: vi.fn(),
+    verifyEmail: vi.fn(),
     createUnverified: vi.fn(),
   };
   const passwords: PasswordHasherPort = {

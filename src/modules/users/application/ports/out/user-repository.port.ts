@@ -13,5 +13,6 @@ export interface UserRepositoryPort {
   }): Promise<User>;
   save(user: User): Promise<void>;
   savePassword(user: User): Promise<boolean>;
+  verifyEmail(id: string): Promise<boolean>;
   updateProfile(id: string, changes: UserProfileUpdate): Promise<boolean>;
 }

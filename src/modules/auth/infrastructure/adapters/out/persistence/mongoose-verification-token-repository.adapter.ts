@@ -45,6 +45,25 @@ export class MongooseVerificationTokenRepositoryAdapter
     });
   }
 
+  async delete(token: VerificationToken): Promise<void> {
+    await this.model.deleteOne(this.tokenFilter(token)).exec();
+  }
+
+  async consume(token: VerificationToken): Promise<boolean> {
+    const result = await this.model
+      .deleteOne(this.tokenFilter(token))
+      .exec();
+    return result.deletedCount > 0;
+  }
+
+  private tokenFilter(token: VerificationToken) {
+    return {
+      userId: this.toObjectId(token.userId),
+      token: token.token,
+      expiresAt: token.expiresAt,
+    };
+  }
+
   private toObjectId(userId: string): Types.ObjectId {
     return new Types.ObjectId(MongoId.create(userId).value);
   }

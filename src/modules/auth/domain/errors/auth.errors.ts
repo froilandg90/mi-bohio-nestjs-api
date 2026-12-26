@@ -99,3 +99,33 @@ export class NewPasswordTooShortError extends DomainError {
     );
   }
 }
+
+export class VerificationCodeNotFoundError extends DomainError {
+  constructor() {
+    super(
+      'VERIFICATION_CODE_NOT_FOUND',
+      'NOT_FOUND',
+      'No se encontró un código de verificación para este usuario',
+    );
+  }
+}
+
+export class VerificationCodeExpiredError extends DomainError {
+  constructor() {
+    super(
+      'VERIFICATION_CODE_EXPIRED',
+      'VALIDATION',
+      'El código de verificación ha expirado',
+    );
+  }
+}
+
+export class VerificationCodeIncorrectError extends DomainError {
+  constructor() {
+    super(
+      'VERIFICATION_CODE_INCORRECT',
+      'VALIDATION',
+      'El código de verificación es incorrecto',
+    );
+  }
+}
