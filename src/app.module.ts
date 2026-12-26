@@ -11,6 +11,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { UserAccountModule } from './modules/user-account/user-account.module.js';
 import { AppConfigModule } from './shared/infrastructure/config/app-config.module.js';
 import { DatabaseModule } from './shared/infrastructure/database/database.module.js';
+import { HealthModule } from './shared/infrastructure/health/health.module.js';
 import { DomainExceptionFilter } from './shared/infrastructure/http/filters/domain-exception.filter.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -24,9 +25,16 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'mibohio-api',
+      http: {
+        ignore: [
+          { method: 'GET', path: '/health' },
+          { method: 'GET', path: '/ready' },
+        ],
+      },
     }),
     AppConfigModule,
     DatabaseModule,
+    HealthModule,
     MobileAppVersionModule,
     CatalogModule,
     AuthModule,

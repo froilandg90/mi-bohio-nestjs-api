@@ -205,6 +205,36 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       .expect('Hello World!');
   });
 
+  it('serves liveness without a database dependency and readiness with a Mongo ping', async () => {
+    const healthyReadiness = await request(app.getHttpServer())
+      .get('/ready')
+      .expect(200);
+    expect(healthyReadiness.body).toMatchObject({
+      status: 'ok',
+      info: { database: { status: 'up' } },
+    });
+
+    const mongoCommand = vi
+      .spyOn(connection.db!, 'command')
+      .mockRejectedValue(new Error('MongoDB unavailable'));
+    try {
+      await request(app.getHttpServer())
+        .get('/health')
+        .expect(200)
+        .expect({ status: 'ok' });
+
+      const failedReadiness = await request(app.getHttpServer())
+        .get('/ready')
+        .expect(503);
+      expect(failedReadiness.body).toMatchObject({
+        status: 'error',
+        error: { database: { status: 'down' } },
+      });
+    } finally {
+      mongoCommand.mockRestore();
+    }
+  });
+
   it('serves the OpenAPI contract to the mobile web client', async () => {
     const response = await request(app.getHttpServer())
       .get('/openapi.json')
@@ -214,6 +244,8 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
 
     expect(response.body.paths).toMatchObject({
       '/mobile/app-version': { get: expect.any(Object) },
+      '/health': { get: expect.any(Object) },
+      '/ready': { get: expect.any(Object) },
       '/auth/verification': { get: expect.any(Object) },
       '/auth/register': { post: expect.any(Object) },
       '/auth/login': { post: expect.any(Object) },

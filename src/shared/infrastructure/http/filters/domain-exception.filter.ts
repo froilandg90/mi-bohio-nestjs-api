@@ -37,6 +37,19 @@ export class DomainExceptionFilter implements ExceptionFilter {
       const status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
       if (
+        status === HttpStatus.SERVICE_UNAVAILABLE &&
+        typeof exceptionResponse === 'object' &&
+        exceptionResponse !== null &&
+        'status' in exceptionResponse &&
+        'info' in exceptionResponse &&
+        'error' in exceptionResponse &&
+        'details' in exceptionResponse
+      ) {
+        response.status(status).json(exceptionResponse);
+        return;
+      }
+
+      if (
         typeof exceptionResponse === 'object' &&
         exceptionResponse !== null &&
         'statusCode' in exceptionResponse &&
