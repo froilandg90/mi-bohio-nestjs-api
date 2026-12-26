@@ -142,6 +142,14 @@ export class MongooseUserRepositoryAdapter implements UserRepositoryPort {
       .exec();
     return result.matchedCount > 0;
   }
+
+  async deleteById(id: string): Promise<boolean> {
+    const mongoId = MongoId.create(id);
+    const result = await this.model
+      .deleteOne({ _id: new Types.ObjectId(mongoId.value) })
+      .exec();
+    return result.deletedCount > 0;
+  }
 }
 
 function escapeRegex(value: string): string {

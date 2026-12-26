@@ -18,6 +18,10 @@ export const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   RESEND_API_BASE_URL: z.string().url().default('https://api.resend.com'),
   EMAIL_FROM: z.string().default('onboarding@resend.dev'),
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  CLOUDINARY_API_BASE_URL: z.string().url().default('https://api.cloudinary.com'),
   FREE_PLAN_ACTIVE_DAYS: positiveInteger(30),
   FREE_PLAN_PUBLICATION_WINDOW_DAYS: positiveInteger(15),
 });

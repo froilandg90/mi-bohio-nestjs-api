@@ -20,6 +20,7 @@ describe('GetUserSubscriptionUseCase', () => {
     updateProfile: vi.fn(),
     addFcmToken: vi.fn(),
     removeFcmToken: vi.fn(),
+    deleteById: vi.fn(),
   };
   const planCapabilities: PlanCapabilitiesLookupPort = {
     getForSubscriptionPlan,

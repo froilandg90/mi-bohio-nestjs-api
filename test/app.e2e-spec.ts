@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { getModelToken } from '@nestjs/mongoose';
-import { Types, type Model } from 'mongoose';
+import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
+import { Types, type Connection, type Model } from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { SignJWT } from 'jose';
 import request from 'supertest';
@@ -42,6 +42,10 @@ import {
 import {
   SearchPreferenceOrmEntity,
 } from '../src/modules/notifications/infrastructure/adapters/out/persistence/entities/search-preference.schema.js';
+import {
+  CreditAccountOrmEntity,
+} from '../src/modules/credits/infrastructure/adapters/out/persistence/entities/credit-account.schema.js';
+import { DWELLING_IMAGE_STORAGE_PORT } from '../src/modules/dwellings/application/ports/out/dwelling-account-deletion.port.js';
 import { configureApp } from '../src/shared/infrastructure/http/configure-app.js';
 
 describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)', () => {
@@ -73,6 +77,9 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       sentPasswordResetEmails.push(input);
     }),
   };
+  const imageStorage = {
+    deleteImage: vi.fn(async (_publicId: string) => {}),
+  };
 
   let server: MongoMemoryServer;
   let app: INestApplication<App>;
@@ -87,6 +94,8 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
   let versionModel: Model<AppVersionPolicyOrmEntity>;
   let verificationTokenModel: Model<VerificationTokenOrmEntity>;
   let passwordResetTokenModel: Model<PasswordResetTokenOrmEntity>;
+  let creditAccountModel: Model<CreditAccountOrmEntity>;
+  let connection: Connection;
   let registeredUserId: string;
 
   beforeAll(async () => {
@@ -104,6 +113,8 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     })
       .overrideProvider(AUTH_EMAIL_SENDER_PORT)
       .useValue(emailSender)
+      .overrideProvider(DWELLING_IMAGE_STORAGE_PORT)
+      .useValue(imageStorage)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -143,6 +154,10 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     passwordResetTokenModel = app.get<Model<PasswordResetTokenOrmEntity>>(
       getModelToken(PasswordResetTokenOrmEntity.name),
     );
+    creditAccountModel = app.get<Model<CreditAccountOrmEntity>>(
+      getModelToken(CreditAccountOrmEntity.name),
+    );
+    connection = app.get<Connection>(getConnectionToken());
 
     await versionModel.create({
       platform: 'ANDROID',
@@ -1614,6 +1629,176 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
 
     const storedUser = await userModel.findById(registeredUserId).lean().exec();
     expect(storedUser?.fcmTokens).toEqual([]);
+  });
+
+  it('blocks account deletion while Mi Bohío credits remain', async () => {
+    await request(app.getHttpServer())
+      .delete('/users/account')
+      .expect(401);
+
+    const unknownUserToken = await createVerifiedToken(
+      new Types.ObjectId().toString(),
+      'missing-user@example.com',
+      jwtSecret,
+    );
+    await request(app.getHttpServer())
+      .delete('/users/account')
+      .set('Authorization', `Bearer ${unknownUserToken}`)
+      .expect(404);
+
+    const user = await userModel.create({
+      email: `credit-blocked-${new Types.ObjectId().toString()}@example.com`,
+      password: 'hash',
+      isActive: true,
+      fcmTokens: [],
+    });
+    const userId = user._id.toString();
+    const dwelling = await dwellingModel.create(
+      dwellingFixture({
+        user: { id: userId, name: 'Account owner', email: user.email },
+        details: [{ external_id: 'account-images/keep-me' }],
+      }),
+    );
+    await creditAccountModel.create({ userId, balanceCredits: 1 });
+    imageStorage.deleteImage.mockClear();
+
+    const token = await createVerifiedToken(userId, user.email, jwtSecret);
+    const response = await request(app.getHttpServer())
+      .delete('/users/account')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(409);
+
+    expect(response.body).toMatchObject({
+      statusCode: 409,
+      message: 'Usa tus créditos Mi Bohío antes de eliminar la cuenta',
+    });
+    expect(await userModel.exists({ _id: user._id })).not.toBeNull();
+    expect(await dwellingModel.exists({ _id: dwelling._id })).not.toBeNull();
+    expect(imageStorage.deleteImage).not.toHaveBeenCalled();
+  });
+
+  it('deletes the user and cascades associated account data', async () => {
+    const user = await userModel.create({
+      email: `account-delete-${new Types.ObjectId().toString()}@example.com`,
+      password: 'hash',
+      isActive: true,
+      fcmTokens: ['device-token'],
+    });
+    const userId = user._id.toString();
+    const userObjectId = user._id;
+    const otherUserId = new Types.ObjectId();
+    const ownedDwelling = await dwellingModel.create(
+      dwellingFixture({
+        user: { id: userId, name: 'Account owner', email: user.email },
+        details: [
+          { external_id: 'account-images/first' },
+          { external_id: 'account-images/first' },
+          { external_id: 'account-images/second' },
+        ],
+      }),
+    );
+    const otherDwelling = await dwellingModel.create(
+      dwellingFixture({
+        user: {
+          id: otherUserId.toString(),
+          name: 'Other owner',
+          email: 'other-owner@example.com',
+        },
+        likesCount: 2,
+      }),
+    );
+    await creditAccountModel.create({ userId, balanceCredits: 0 });
+
+    await connection.collection('dwellinglikes').insertMany([
+      { userId: userObjectId, dwellingId: ownedDwelling._id },
+      { userId: userObjectId, dwellingId: otherDwelling._id },
+      { userId: otherUserId, dwellingId: ownedDwelling._id },
+      { userId: otherUserId, dwellingId: otherDwelling._id },
+    ]);
+    await connection.collection('dwellingviews').insertMany([
+      { userId: userObjectId, dwellingId: ownedDwelling._id },
+      { userId: userObjectId, dwellingId: otherDwelling._id },
+      { userId: otherUserId, dwellingId: ownedDwelling._id },
+    ]);
+    await searchPreferenceModel.create({ userId, query: 'owned preference' });
+    await notificationDeliveryModel.create({ userId, kind: 'test' });
+    await verificationTokenModel.create({
+      userId: userObjectId,
+      token: 'verification-token',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    await passwordResetTokenModel.create({
+      userId: userObjectId,
+      token: 'password-reset-token',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    await connection.collection('contactmessages').insertMany([
+      { user: { id: userId }, message: 'owned contact' },
+      { user: { id: otherUserId.toString() }, message: 'other contact' },
+    ]);
+    imageStorage.deleteImage.mockClear();
+
+    const token = await createVerifiedToken(userId, user.email, jwtSecret);
+    const response = await request(app.getHttpServer())
+      .delete('/users/account')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(response.body).toEqual({
+      message: 'Cuenta eliminada exitosamente',
+    });
+    expect(imageStorage.deleteImage.mock.calls.map(([id]) => id)).toEqual([
+      'account-images/first',
+      'account-images/second',
+    ]);
+    expect(await userModel.exists({ _id: userObjectId })).toBeNull();
+    expect(await creditAccountModel.countDocuments({ userId })).toBe(0);
+    expect(await dwellingModel.exists({ _id: ownedDwelling._id })).toBeNull();
+    expect(
+      (await dwellingModel.findById(otherDwelling._id).lean().exec())
+        ?.likesCount,
+    ).toBe(1);
+    expect(
+      await connection
+        .collection('dwellinglikes')
+        .countDocuments({ userId: userObjectId }),
+    ).toBe(0);
+    expect(
+      await connection
+        .collection('dwellinglikes')
+        .countDocuments({ dwellingId: ownedDwelling._id }),
+    ).toBe(0);
+    expect(
+      await connection
+        .collection('dwellingviews')
+        .countDocuments({ userId: userObjectId }),
+    ).toBe(0);
+    expect(
+      await connection
+        .collection('dwellingviews')
+        .countDocuments({ dwellingId: ownedDwelling._id }),
+    ).toBe(0);
+    expect(await searchPreferenceModel.countDocuments({ userId })).toBe(0);
+    expect(await notificationDeliveryModel.countDocuments({ userId })).toBe(0);
+    expect(
+      await verificationTokenModel.countDocuments({ userId: userObjectId }),
+    ).toBe(0);
+    expect(
+      await passwordResetTokenModel.countDocuments({ userId: userObjectId }),
+    ).toBe(0);
+    expect(
+      await connection
+        .collection('contactmessages')
+        .countDocuments({ 'user.id': userId }),
+    ).toBe(0);
+    expect(
+      await connection.collection('contactmessages').countDocuments(),
+    ).toBe(1);
+    expect(
+      await connection
+        .collection('dwellinglikes')
+        .countDocuments({ userId: otherUserId }),
+    ).toBe(1);
   });
 });
 

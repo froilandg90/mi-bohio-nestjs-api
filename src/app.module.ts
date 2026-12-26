@@ -8,6 +8,7 @@ import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { DwellingsModule } from './modules/dwellings/dwellings.module.js';
 import { MobileAppVersionModule } from './modules/mobile-app-version/mobile-app-version.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { UserAccountModule } from './modules/user-account/user-account.module.js';
 import { AppConfigModule } from './shared/infrastructure/config/app-config.module.js';
 import { DatabaseModule } from './shared/infrastructure/database/database.module.js';
 import { DomainExceptionFilter } from './shared/infrastructure/http/filters/domain-exception.filter.js';
@@ -31,6 +32,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthModule,
     DwellingsModule,
     NotificationsModule,
+    UserAccountModule,
   ],
   controllers: [AppController],
   providers: [

@@ -7,6 +7,7 @@ import { GetUserSubscriptionUseCase } from './application/use-cases/get-user-sub
 import { UpdateUserProfileUseCase } from './application/use-cases/update-user-profile.use-case.js';
 import { RegisterUserFcmTokenUseCase } from './application/use-cases/register-user-fcm-token.use-case.js';
 import { RemoveUserFcmTokenUseCase } from './application/use-cases/remove-user-fcm-token.use-case.js';
+import { DeleteUserRecordUseCase } from './application/use-cases/delete-user-record.use-case.js';
 import {
   CreateUnverifiedUserUseCase,
 } from './application/use-cases/create-unverified-user.use-case.js';
@@ -35,6 +36,7 @@ import { USER_REPOSITORY_PORT } from './application/ports/out/user-repository.po
     UpdateUserProfileUseCase,
     RegisterUserFcmTokenUseCase,
     RemoveUserFcmTokenUseCase,
+    DeleteUserRecordUseCase,
     FindUserForAuthUseCase,
     FindUserByEmailForAuthUseCase,
     CreateUnverifiedUserUseCase,
@@ -56,6 +58,7 @@ import { USER_REPOSITORY_PORT } from './application/ports/out/user-repository.po
     CreateUnverifiedUserUseCase,
     UpdateUserPasswordHashUseCase,
     VerifyUserEmailUseCase,
+    DeleteUserRecordUseCase,
   ],
 })
 export class UsersModule {}

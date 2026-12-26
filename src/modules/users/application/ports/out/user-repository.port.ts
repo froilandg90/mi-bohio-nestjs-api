@@ -17,4 +17,5 @@ export interface UserRepositoryPort {
   updateProfile(id: string, changes: UserProfileUpdate): Promise<boolean>;
   addFcmToken(id: string, token: string): Promise<boolean>;
   removeFcmToken(id: string, token: string): Promise<boolean>;
+  deleteById(id: string): Promise<boolean>;
 }

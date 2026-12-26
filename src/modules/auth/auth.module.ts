@@ -19,6 +19,7 @@ import { RegisterUserUseCase } from './application/use-cases/register-user.use-c
 import { ResetPasswordUseCase } from './application/use-cases/reset-password.use-case.js';
 import { ResendVerificationOtpUseCase } from './application/use-cases/resend-verification-otp.use-case.js';
 import { ValidateVerificationOtpUseCase } from './application/use-cases/validate-verification-otp.use-case.js';
+import { DeleteUserAuthTokensUseCase } from './application/use-cases/delete-user-auth-tokens.use-case.js';
 import { AuthController } from './infrastructure/adapters/in/http/auth.controller.js';
 import { UsersPasswordController } from './infrastructure/adapters/in/http/users-password.controller.js';
 import { UsersVerificationController } from './infrastructure/adapters/in/http/users-verification.controller.js';
@@ -38,6 +39,8 @@ import { MongoosePasswordResetTokenRepositoryAdapter } from './infrastructure/ad
 import { MongooseVerificationTokenRepositoryAdapter } from './infrastructure/adapters/out/persistence/mongoose-verification-token-repository.adapter.js';
 import { BcryptPasswordHasherAdapter } from './infrastructure/adapters/out/security/bcrypt-password-hasher.adapter.js';
 import { InProcessUserIdentityAdapter } from './infrastructure/adapters/out/users/in-process-user-identity.adapter.js';
+import { MongooseAuthAccountDataCleanupAdapter } from './infrastructure/adapters/out/persistence/mongoose-auth-account-data-cleanup.adapter.js';
+import { AUTH_ACCOUNT_DATA_CLEANUP_PORT } from './application/ports/out/auth-account-data-cleanup.port.js';
 
 @Module({
   imports: [
@@ -73,6 +76,11 @@ import { InProcessUserIdentityAdapter } from './infrastructure/adapters/out/user
     GetVerificationStatusUseCase,
     ResendVerificationOtpUseCase,
     ValidateVerificationOtpUseCase,
+    DeleteUserAuthTokensUseCase,
+    {
+      provide: AUTH_ACCOUNT_DATA_CLEANUP_PORT,
+      useClass: MongooseAuthAccountDataCleanupAdapter,
+    },
     {
       provide: AUTH_USER_IDENTITY_PORT,
       useClass: InProcessUserIdentityAdapter,
@@ -107,5 +115,6 @@ import { InProcessUserIdentityAdapter } from './infrastructure/adapters/out/user
       useClass: JwtAuthGuard,
     },
   ],
+  exports: [DeleteUserAuthTokensUseCase],
 })
 export class AuthModule {}
