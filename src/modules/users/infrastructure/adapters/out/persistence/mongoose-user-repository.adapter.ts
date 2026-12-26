@@ -82,6 +82,20 @@ export class MongooseUserRepositoryAdapter implements UserRepositoryPort {
       .exec();
   }
 
+  async savePassword(user: User): Promise<boolean> {
+    if (!user.id || !user.passwordHash) {
+      throw new Error('Cannot persist a password without a user id and hash');
+    }
+    const mongoId = MongoId.create(user.id);
+    const result = await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(mongoId.value) },
+        { $set: { password: user.passwordHash } },
+      )
+      .exec();
+    return result.matchedCount > 0;
+  }
+
   async updateProfile(
     id: string,
     changes: UserProfileUpdate,

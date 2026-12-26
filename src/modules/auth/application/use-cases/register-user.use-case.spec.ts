@@ -19,6 +19,8 @@ describe('RegisterUserUseCase', () => {
     vi.fn<VerificationTokenRepositoryPort['findByUserId']>();
   const sendVerification =
     vi.fn<AuthEmailSenderPort['sendVerification']>();
+  const sendPasswordReset =
+    vi.fn<AuthEmailSenderPort['sendPasswordReset']>();
   const signToken = vi.fn<TokenServicePort['sign']>();
   const verifyToken = vi.fn<TokenServicePort['verify']>();
   const users: AuthUserIdentityPort = {
@@ -35,7 +37,7 @@ describe('RegisterUserUseCase', () => {
     replaceForUser,
     findByUserId: findTokenByUserId,
   };
-  const emails: AuthEmailSenderPort = { sendVerification };
+  const emails: AuthEmailSenderPort = { sendVerification, sendPasswordReset };
   const tokens: TokenServicePort = {
     sign: signToken,
     verify: verifyToken,

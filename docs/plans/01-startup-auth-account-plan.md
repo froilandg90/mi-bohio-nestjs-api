@@ -6,7 +6,7 @@
 
 ## Estado de implementación
 
-> Actualizado el **2026-12-25**. Hay **16 de los 27 endpoints implementados** y **11 pendientes**: esta iteración completa `GET /catalog/currencies`, ya incluido en el contrato de la Fase 1.
+> Actualizado el **2026-12-25**. Hay **18 de los 27 endpoints implementados** y **9 pendientes**: esta iteración completa los flujos de restablecimiento y cambio de contraseña.
 
 | Endpoint / capacidad | Estado | Implementación / observación |
 | --- | --- | --- |
@@ -18,6 +18,8 @@
 | `POST /auth/register` | ✅ Implementado | Normaliza email, conserva espacios de contraseña, crea usuario FREE no verificado, OTP de 15 minutos, correo Resend, bcrypt y JWT. |
 | `POST /auth/login` | ✅ Implementado | Búsqueda case-insensitive, comparación bcrypt dummy al no encontrar usuario, respuestas `404`/`401` y JWT HS256 de 1 día. |
 | `GET /auth/verification` | ✅ Implementado | Acepta sesiones no verificadas; devuelve el estado actual de `users.isActive` y vencimiento de OTP vigente. |
+| `POST /users/reset-password` | ✅ Implementado | Reemplaza tokens previos por un token CSPRNG de 32 bytes válido 60 minutos, envía el enlace de recuperación por Resend y responde `200`. |
+| `POST /users/change-password` | ✅ Implementado | Acepta recuperación pública de un solo uso o cambio autenticado con contraseña actual; hashea y persiste el nuevo password e invalida tokens restantes. |
 | `GET /users/profile` | ✅ Implementado | JWT verificado requerido, respuesta compatible, actualización de estado de suscripción y capacidades de publicación desde `catalog_plans`. |
 | `PATCH /users/profile` | ✅ Implementado | JWT verificado requerido; solo actualiza `name`, `surname`, `phone` y `address`; ignora valores `""` y devuelve el perfil completo. |
 | `GET /users/subscription` | ✅ Implementado | JWT verificado requerido; comparte la proyección del perfil, refresca y persiste cambios de estado de suscripción. |
@@ -29,13 +31,13 @@
 | `CatalogModule` — lectura interna de capacidades | ✅ Slice interno | Provee el lookup usado por perfil y elegibilidad; sus cuatro endpoints HTTP de lectura (`currencies`, `locations`, `plans`, `roof-options`) están implementados. |
 | Resto de Auth, Users, catálogos, créditos, notificaciones e Inmuebles | ⏳ Pendiente | Ver el inventario de etapas al final de este plan. Los slices indicados arriba no completan las demás operaciones de esos módulos; las demás rutas de Inmuebles siguen fuera de esta fase. |
 
-**Base compartida lista parcialmente:** Configuración Zod y Mongo, conexión Mongoose con `autoIndex: false`, `DomainError`/filtro HTTP, `MongoId`, validación Zod, decoradores de autenticación, guard JWT legado y CORS/OpenAPI. No se implementó aún `HealthModule`.
+**Base compartida lista parcialmente:** Configuración Zod y Mongo, conexión Mongoose con `autoIndex: false`, `DomainError`/filtro HTTP, `MongoId`, validación Zod, decoradores `@Public`/`@AllowUnverified`/`@OptionalAuth`/`@CurrentUser`, guard JWT compatible con tokens legacy y autenticación opcional, y CORS/OpenAPI. No se implementó aún `HealthModule`.
 
-**Verificación de esta iteración:** `npm run lint`, `npm test` (**32 archivos, 81 tests**), `npm run test:e2e` (**17 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
+**Verificación de esta iteración:** `npm run lint`, `npm test` (**36 archivos, 93 tests**), `npm run test:e2e` (**18 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
 
 ### Pendiente inmediato
 
-- Auth: `GET /auth/me`, `POST /auth/verification-otp`, `POST /users/validate-otp`, `POST /users/reset-password`, `POST /users/change-password`.
+- Auth: `GET /auth/me`, `POST /auth/verification-otp`, `POST /users/validate-otp`.
 - Users: registro/eliminación de FCM, borrado de cuenta y puentes HTML de enlaces profundos.
 - Completar `credits` y las operaciones pendientes de `notifications` (solo los dos GET de lectura están implementados).
 - `GET /dwellings/list`, `GET /dwellings/my-dwellings` y `GET /dwellings/publication-eligibility` ya están implementados; detalle, creación/edición y demás operaciones de Inmuebles se mantienen en la fase posterior correspondiente.
@@ -493,7 +495,7 @@ Habilita CORS permitiendo:
 
 ---
 
-## 6. Contratos HTTP Exhaustivos (27 Endpoints Planificados: 15 Implementados y 12 Pendientes)
+## 6. Contratos HTTP Exhaustivos (27 Endpoints Planificados: 18 Implementados y 9 Pendientes)
 
 > **ATENCIÓN A `@HttpCode` EN NESTJS:** En NestJS `@Post()` devuelve `201` por defecto. Cinco endpoints `POST` heredados devuelven **`200`** y están marcados explícitamente con `@HttpCode(200)` abajo. No omitas el decorador.
 
@@ -1108,7 +1110,7 @@ Validar al arranque con `@nestjs/config` + Zod:
 
 Ejecuta la implementación en estas **9 etapas incrementales**, verificando compilación y tests al cierre de cada una:
 
-> Estado actualizado el 2026-12-25: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (feed público, listado propio y elegibilidad de publicación)**; etapa 4 **completa (currencies, locations, plans, roof-options y lookup interno de capacidades)**; etapa 5 **parcial (GET de notificaciones implementados; créditos y limpieza pendientes)**; etapa 6 **parcial (GET/PATCH de perfil, suscripción y agregado User; restantes operaciones pendientes)**; etapa 7 **parcial (login, registro, estado OTP y guard)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
+> Estado actualizado el 2026-12-25: etapa 1 **parcial**; etapa 2 **completa**; etapa 3 **completa (feed público, listado propio y elegibilidad de publicación)**; etapa 4 **completa (currencies, locations, plans, roof-options y lookup interno de capacidades)**; etapa 5 **parcial (GET de notificaciones implementados; créditos y limpieza pendientes)**; etapa 6 **parcial (perfil, suscripción y cambio de password implementados; FCM, borrado y redirects pendientes)**; etapa 7 **parcial (login, registro, estado OTP y flujos de contraseña)**; etapa 8 **parcial (e2e de los endpoints implementados)**; etapa 9 **verificada para el alcance implementado**, no para la Fase 1 completa.
 
 ### Etapa 1 — Dependencias Base y Shared Kernel (`src/shared/`)
 1. Instalar paquetes necesarios:
@@ -1145,8 +1147,8 @@ Ejecuta la implementación en estas **9 etapas incrementales**, verificando comp
 4. Completar tests unitarios exhaustivos de `User.refreshSubscriptionState` y `DeleteUserAccountUseCase` + tests de integración/e2e restantes. `PATCH /users/profile` ya tiene cobertura para ignorar `""`, autenticación, validación, respuesta compatible y campos no permitidos; quedan `409` por créditos > 0 y cascada completa con mock HTTP local de Cloudinary.
 
 ### Etapa 7 — Módulo `auth` y `JwtAuthGuard` Global
-1. Implementar entidades `VerificationToken` y `PasswordResetToken`, errores de dominio (`EmailNotVerified` -> 403, `InvalidCredentials` -> 401, etc.).
-2. Implementar los 8 casos de uso (`login`, `register`, `me`, `verification`, `verification-otp`, `validate-otp`, `reset-password`, `change-password` dual).
+1. Implementar entidades `VerificationToken` y `PasswordResetToken`, errores de dominio (`EmailNotVerified` -> 403, `InvalidCredentials` -> 401, etc.). `PasswordResetToken` y sus errores están implementados.
+2. Implementar los 8 casos de uso (`login`, `register`, `me`, `verification`, `verification-otp`, `validate-otp`, `reset-password`, `change-password` dual). `reset-password` y `change-password` dual están implementados.
 3. Implementar `JoseTokenServiceAdapter` (`HS256`, `1d`, compatibilidad con tokens sin `verified`), `BcryptPasswordHasherAdapter` (con `dummyVerify`), `EmailTemplateRenderer` + `ResendAuthEmailAdapter`, repositorios Mongoose (`verificationtokens`, `passwordresettokens`), `JwtAuthGuard` (`APP_GUARD`), `AuthController` y `UserCredentialsController`.
 4. Configurar `@nestjs/throttler` con límites diferenciados para rutas públicas de autenticación/OTP.
 

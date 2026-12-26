@@ -11,10 +11,14 @@ import { AUTH_USER_IDENTITY_PORT } from './application/ports/out/auth-user-ident
 import { PASSWORD_HASHER_PORT } from './application/ports/out/password-hasher.port.js';
 import { TOKEN_SERVICE_PORT } from './application/ports/out/token-service.port.js';
 import { VERIFICATION_TOKEN_REPOSITORY_PORT } from './application/ports/out/verification-token-repository.port.js';
+import { PASSWORD_RESET_TOKEN_REPOSITORY_PORT } from './application/ports/out/password-reset-token-repository.port.js';
+import { ChangePasswordUseCase } from './application/use-cases/change-password.use-case.js';
 import { GetVerificationStatusUseCase } from './application/use-cases/get-verification-status.use-case.js';
 import { LoginUserUseCase } from './application/use-cases/login-user.use-case.js';
 import { RegisterUserUseCase } from './application/use-cases/register-user.use-case.js';
+import { ResetPasswordUseCase } from './application/use-cases/reset-password.use-case.js';
 import { AuthController } from './infrastructure/adapters/in/http/auth.controller.js';
+import { UsersPasswordController } from './infrastructure/adapters/in/http/users-password.controller.js';
 import { JwtAuthGuard } from './infrastructure/adapters/in/http/guards/jwt-auth.guard.js';
 import { JoseTokenServiceAdapter } from './infrastructure/adapters/out/jwt/jose-token-service.adapter.js';
 import { EmailTemplateRenderer } from './infrastructure/adapters/out/mail/email-template.renderer.js';
@@ -23,6 +27,11 @@ import {
   VerificationTokenOrmEntity,
   VerificationTokenSchema,
 } from './infrastructure/adapters/out/persistence/entities/verification-token.schema.js';
+import {
+  PasswordResetTokenOrmEntity,
+  PasswordResetTokenSchema,
+} from './infrastructure/adapters/out/persistence/entities/password-reset-token.schema.js';
+import { MongoosePasswordResetTokenRepositoryAdapter } from './infrastructure/adapters/out/persistence/mongoose-password-reset-token-repository.adapter.js';
 import { MongooseVerificationTokenRepositoryAdapter } from './infrastructure/adapters/out/persistence/mongoose-verification-token-repository.adapter.js';
 import { BcryptPasswordHasherAdapter } from './infrastructure/adapters/out/security/bcrypt-password-hasher.adapter.js';
 import { InProcessUserIdentityAdapter } from './infrastructure/adapters/out/users/in-process-user-identity.adapter.js';
@@ -31,6 +40,10 @@ import { InProcessUserIdentityAdapter } from './infrastructure/adapters/out/user
   imports: [
     UsersModule,
     MongooseModule.forFeature([
+      {
+        name: PasswordResetTokenOrmEntity.name,
+        schema: PasswordResetTokenSchema,
+      },
       {
         name: VerificationTokenOrmEntity.name,
         schema: VerificationTokenSchema,
@@ -44,10 +57,12 @@ import { InProcessUserIdentityAdapter } from './infrastructure/adapters/out/user
       },
     ]),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, UsersPasswordController],
   providers: [
     LoginUserUseCase,
     RegisterUserUseCase,
+    ResetPasswordUseCase,
+    ChangePasswordUseCase,
     GetVerificationStatusUseCase,
     {
       provide: AUTH_USER_IDENTITY_PORT,
@@ -64,6 +79,10 @@ import { InProcessUserIdentityAdapter } from './infrastructure/adapters/out/user
     {
       provide: VERIFICATION_TOKEN_REPOSITORY_PORT,
       useClass: MongooseVerificationTokenRepositoryAdapter,
+    },
+    {
+      provide: PASSWORD_RESET_TOKEN_REPOSITORY_PORT,
+      useClass: MongoosePasswordResetTokenRepositoryAdapter,
     },
     {
       provide: AUTH_EMAIL_SENDER_PORT,

@@ -6,4 +6,9 @@ export interface AuthEmailSenderPort {
     email: string;
     otp: string;
   }): Promise<void>;
+  sendPasswordReset(input: {
+    userId: string;
+    email: string;
+    token: string;
+  }): Promise<void>;
 }

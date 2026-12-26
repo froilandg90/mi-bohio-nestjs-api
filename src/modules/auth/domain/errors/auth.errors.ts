@@ -32,3 +32,70 @@ export class AuthEmailDeliveryFailedError extends DomainError {
     );
   }
 }
+
+export class AuthEmailNotFoundError extends DomainError {
+  constructor() {
+    super('AUTH_EMAIL_NOT_FOUND', 'NOT_FOUND', 'Correo no encontrado');
+  }
+}
+
+export class PasswordResetCredentialsRequiredError extends DomainError {
+  constructor() {
+    super(
+      'PASSWORD_RESET_CREDENTIALS_REQUIRED',
+      'VALIDATION',
+      'El usuario y el token son obligatorios para cambiar la contraseña',
+    );
+  }
+}
+
+export class PasswordResetTokenNotFoundError extends DomainError {
+  constructor() {
+    super(
+      'PASSWORD_RESET_TOKEN_NOT_FOUND',
+      'NOT_FOUND',
+      'Token de recuperación no encontrado',
+    );
+  }
+}
+
+export class PasswordResetTokenExpiredError extends DomainError {
+  constructor() {
+    super(
+      'PASSWORD_RESET_TOKEN_EXPIRED',
+      'VALIDATION',
+      'El token de recuperación ha expirado',
+    );
+  }
+}
+
+export class CurrentPasswordRequiredError extends DomainError {
+  constructor() {
+    super(
+      'CURRENT_PASSWORD_REQUIRED',
+      'VALIDATION',
+      'La contraseña actual es obligatoria',
+    );
+  }
+}
+
+export class CurrentPasswordIncorrectError extends DomainError {
+  constructor() {
+    super(
+      'CURRENT_PASSWORD_INCORRECT',
+      'UNAUTHORIZED',
+      'La contraseña actual no es correcta',
+      'Unauthorized',
+    );
+  }
+}
+
+export class NewPasswordTooShortError extends DomainError {
+  constructor() {
+    super(
+      'NEW_PASSWORD_TOO_SHORT',
+      'VALIDATION',
+      'La contraseña nueva debe tener al menos 8 caracteres',
+    );
+  }
+}

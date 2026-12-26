@@ -15,6 +15,7 @@ describe('UpdateUserProfileUseCase', () => {
     findByEmail: vi.fn(),
     createUnverified: vi.fn(),
     save: vi.fn(),
+    savePassword: vi.fn(),
     updateProfile,
   };
   const getUserProfile = {

@@ -13,6 +13,9 @@ import {
   VerificationTokenOrmEntity,
 } from '../src/modules/auth/infrastructure/adapters/out/persistence/entities/verification-token.schema.js';
 import {
+  PasswordResetTokenOrmEntity,
+} from '../src/modules/auth/infrastructure/adapters/out/persistence/entities/password-reset-token.schema.js';
+import {
   AppVersionPolicyOrmEntity,
 } from '../src/modules/mobile-app-version/infrastructure/adapters/out/persistence/entities/app-version-policy.schema.js';
 import {
@@ -57,9 +60,17 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     email: string;
     otp: string;
   }> = [];
+  const sentPasswordResetEmails: Array<{
+    userId: string;
+    email: string;
+    token: string;
+  }> = [];
   const emailSender: AuthEmailSenderPort = {
     sendVerification: vi.fn(async (input) => {
       sentVerificationEmails.push(input);
+    }),
+    sendPasswordReset: vi.fn(async (input) => {
+      sentPasswordResetEmails.push(input);
     }),
   };
 
@@ -75,6 +86,7 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
   let catalogRoofOptionModel: Model<CatalogRoofOptionOrmEntity>;
   let versionModel: Model<AppVersionPolicyOrmEntity>;
   let verificationTokenModel: Model<VerificationTokenOrmEntity>;
+  let passwordResetTokenModel: Model<PasswordResetTokenOrmEntity>;
   let registeredUserId: string;
 
   beforeAll(async () => {
@@ -127,6 +139,9 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     );
     verificationTokenModel = app.get<Model<VerificationTokenOrmEntity>>(
       getModelToken(VerificationTokenOrmEntity.name),
+    );
+    passwordResetTokenModel = app.get<Model<PasswordResetTokenOrmEntity>>(
+      getModelToken(PasswordResetTokenOrmEntity.name),
     );
 
     await versionModel.create({
@@ -1256,6 +1271,106 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       statusCode: 401,
       message: 'Credenciales no válidas',
     });
+  });
+
+  it('resets and changes passwords through both recovery and authenticated flows', async () => {
+    const resetResponse = await request(app.getHttpServer())
+      .post('/users/reset-password')
+      .send({ email: 'TEST.USER@example.com' })
+      .expect(200);
+    expect(resetResponse.body).toEqual({
+      message: 'Correo de recuperación enviado',
+    });
+    expect(sentPasswordResetEmails).toHaveLength(1);
+    expect(sentPasswordResetEmails[0]).toMatchObject({
+      userId: registeredUserId,
+      email: 'test.user@example.com',
+      token: expect.stringMatching(/^[a-f\d]{64}$/i),
+    });
+    const firstResetToken = sentPasswordResetEmails[0]?.token;
+
+    await request(app.getHttpServer())
+      .post('/users/reset-password')
+      .send({ email: 'test.user@example.com' })
+      .expect(200);
+    expect(sentPasswordResetEmails).toHaveLength(2);
+    expect(sentPasswordResetEmails[1]?.token).not.toBe(firstResetToken);
+
+    const resetToken = await passwordResetTokenModel
+      .findOne({ userId: registeredUserId })
+      .lean()
+      .exec();
+    expect(resetToken?.token).toBe(sentPasswordResetEmails[1]?.token);
+    expect(
+      await passwordResetTokenModel.countDocuments({ userId: registeredUserId }),
+    ).toBe(1);
+    expect(resetToken?.expiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect(resetToken?.expiresAt.getTime()).toBeLessThanOrEqual(
+      Date.now() + 60 * 60_000,
+    );
+
+    await request(app.getHttpServer())
+      .post('/users/change-password')
+      .send({
+        userId: registeredUserId,
+        token: sentPasswordResetEmails[1]?.token,
+        newPassword: 'recovery-password',
+      })
+      .expect(200)
+      .expect(({ body }) =>
+        expect(body).toEqual({
+          message: 'Contraseña actualizada exitosamente',
+        }),
+      );
+    expect(
+      await passwordResetTokenModel.countDocuments({ userId: registeredUserId }),
+    ).toBe(0);
+
+    await request(app.getHttpServer())
+      .post('/users/change-password')
+      .send({
+        userId: registeredUserId,
+        token: sentPasswordResetEmails[1]?.token,
+        newPassword: 'another-password',
+      })
+      .expect(404);
+
+    const login = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({
+        email: 'test.user@example.com',
+        password: 'recovery-password',
+      })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/users/change-password')
+      .set('Authorization', `Bearer ${login.body.access_token as string}`)
+      .send({ newPassword: 'authenticated-password' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/users/change-password')
+      .set('Authorization', `Bearer ${login.body.access_token as string}`)
+      .send({
+        currentPassword: 'incorrect-password',
+        newPassword: 'authenticated-password',
+      })
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/users/change-password')
+      .set('Authorization', `Bearer ${login.body.access_token as string}`)
+      .send({
+        currentPassword: 'recovery-password',
+        newPassword: 'authenticated-password',
+      })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({
+        email: 'test.user@example.com',
+        password: 'authenticated-password',
+      })
+      .expect(200);
   });
 });
 

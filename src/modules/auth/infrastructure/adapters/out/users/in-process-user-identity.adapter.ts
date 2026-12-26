@@ -40,6 +40,7 @@ export class InProcessUserIdentityAdapter implements AuthUserIdentityPort {
       id: user.id,
       email: user.email,
       username: user.name ?? '',
+      passwordHash: user.passwordHash,
       isActive: user.isActive,
     };
   }

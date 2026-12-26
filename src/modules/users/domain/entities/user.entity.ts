@@ -117,6 +117,10 @@ export class User {
     return changes;
   }
 
+  changePasswordHash(passwordHash: string): void {
+    this.props.passwordHash = passwordHash;
+  }
+
   refreshSubscriptionState(referenceDate: Date = new Date()): boolean {
     if (this.renewAdminPlanIfExpired(referenceDate)) {
       return true;

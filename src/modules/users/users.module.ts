@@ -10,6 +10,7 @@ import {
 } from './application/use-cases/create-unverified-user.use-case.js';
 import { FindUserByEmailForAuthUseCase } from './application/use-cases/find-user-by-email-for-auth.use-case.js';
 import { FindUserForAuthUseCase } from './application/use-cases/find-user-for-auth.use-case.js';
+import { UpdateUserPasswordHashUseCase } from './application/use-cases/update-user-password-hash.use-case.js';
 import { UsersController } from './infrastructure/adapters/in/http/users.controller.js';
 import {
   UserOrmEntity,
@@ -32,6 +33,7 @@ import { USER_REPOSITORY_PORT } from './application/ports/out/user-repository.po
     FindUserForAuthUseCase,
     FindUserByEmailForAuthUseCase,
     CreateUnverifiedUserUseCase,
+    UpdateUserPasswordHashUseCase,
     {
       provide: USER_REPOSITORY_PORT,
       useClass: MongooseUserRepositoryAdapter,
@@ -46,6 +48,7 @@ import { USER_REPOSITORY_PORT } from './application/ports/out/user-repository.po
     FindUserForAuthUseCase,
     FindUserByEmailForAuthUseCase,
     CreateUnverifiedUserUseCase,
+    UpdateUserPasswordHashUseCase,
   ],
 })
 export class UsersModule {}
