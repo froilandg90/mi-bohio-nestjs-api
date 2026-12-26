@@ -1,3 +1,5 @@
+import { UserFcmTokenRequiredError } from '../errors/user.errors.js';
+
 export type SubscriptionPlan = 'FREE' | 'DESTACADO' | 'PAID' | 'ADMIN';
 export type SubscriptionStatus = 'ACTIVE' | 'INACTIVE' | 'CANCELED';
 
@@ -102,6 +104,19 @@ export class User {
 
   get subscription(): UserSubscription {
     return User.copySubscription(this.props.subscription);
+  }
+
+  addFcmToken(token: string): boolean {
+    if (token.length === 0) {
+      throw new UserFcmTokenRequiredError();
+    }
+
+    if (this.props.fcmTokens.includes(token)) {
+      return false;
+    }
+
+    this.props.fcmTokens.push(token);
+    return true;
   }
 
   updateProfile(input: UserProfileUpdate): UserProfileUpdate {

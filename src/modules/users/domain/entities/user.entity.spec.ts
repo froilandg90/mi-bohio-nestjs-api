@@ -66,6 +66,21 @@ describe('User subscription state', () => {
     expect(user.isActive).toBe(true);
   });
 
+  it('adds an FCM token only once and rejects empty tokens', () => {
+    const user = User.createUnverified({
+      email: 'person@example.com',
+      passwordHash: 'hash',
+      now,
+    });
+
+    expect(user.addFcmToken('device-token')).toBe(true);
+    expect(user.addFcmToken('device-token')).toBe(false);
+    expect(user.toPrimitives().fcmTokens).toEqual(['device-token']);
+    expect(() => user.addFcmToken('')).toThrow(
+      'El token de notificaciones es obligatorio',
+    );
+  });
+
   it('advances expired free subscription windows in 30-day periods', () => {
     const user = User.reconstitute({
       id: '66f000000000000000000001',

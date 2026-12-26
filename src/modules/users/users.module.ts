@@ -5,6 +5,7 @@ import { PLAN_CAPABILITIES_LOOKUP_PORT } from './application/ports/out/plan-capa
 import { GetUserProfileUseCase } from './application/use-cases/get-user-profile.use-case.js';
 import { GetUserSubscriptionUseCase } from './application/use-cases/get-user-subscription.use-case.js';
 import { UpdateUserProfileUseCase } from './application/use-cases/update-user-profile.use-case.js';
+import { RegisterUserFcmTokenUseCase } from './application/use-cases/register-user-fcm-token.use-case.js';
 import {
   CreateUnverifiedUserUseCase,
 } from './application/use-cases/create-unverified-user.use-case.js';
@@ -31,6 +32,7 @@ import { USER_REPOSITORY_PORT } from './application/ports/out/user-repository.po
     GetUserProfileUseCase,
     GetUserSubscriptionUseCase,
     UpdateUserProfileUseCase,
+    RegisterUserFcmTokenUseCase,
     FindUserForAuthUseCase,
     FindUserByEmailForAuthUseCase,
     CreateUnverifiedUserUseCase,

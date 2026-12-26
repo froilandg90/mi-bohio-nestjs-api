@@ -18,6 +18,7 @@ describe('UpdateUserProfileUseCase', () => {
     savePassword: vi.fn(),
     verifyEmail: vi.fn(),
     updateProfile,
+    addFcmToken: vi.fn(),
   };
   const getUserProfile = {
     execute: getProfile,

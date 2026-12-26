@@ -11,3 +11,13 @@ export class UserAlreadyExistsError extends DomainError {
     super('USER_ALREADY_EXISTS', 'CONFLICT', 'Correo en uso');
   }
 }
+
+export class UserFcmTokenRequiredError extends DomainError {
+  constructor() {
+    super(
+      'USER_FCM_TOKEN_REQUIRED',
+      'VALIDATION',
+      'El token de notificaciones es obligatorio',
+    );
+  }
+}

@@ -120,6 +120,17 @@ export class MongooseUserRepositoryAdapter implements UserRepositoryPort {
       .exec();
     return result.matchedCount > 0;
   }
+
+  async addFcmToken(id: string, token: string): Promise<boolean> {
+    const mongoId = MongoId.create(id);
+    const result = await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(mongoId.value) },
+        { $addToSet: { fcmTokens: token } },
+      )
+      .exec();
+    return result.matchedCount > 0;
+  }
 }
 
 function escapeRegex(value: string): string {

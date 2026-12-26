@@ -1463,6 +1463,100 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       .set('Authorization', `Bearer ${verified.body.access_token as string}`)
       .expect(200);
   });
+
+  it('serves public app deep-link redirect pages with encoded values', async () => {
+    const verify = await request(app.getHttpServer())
+      .get('/users/verify-redirect')
+      .query({ userId: 'user/id', otp: '12/34' })
+      .expect(200)
+      .expect('Content-Type', /text\/html/);
+
+    expect(verify.text).toContain(
+      '<a href="org.mibohio.app://verify/user%2Fid/code/12%2F34">',
+    );
+    expect(verify.text).toContain(
+      'window.location.href="org.mibohio.app://verify/user%2Fid/code/12%2F34"',
+    );
+    expect(verify.text).toContain('},1500)');
+
+    const changePassword = await request(app.getHttpServer())
+      .get('/users/change-password-redirect')
+      .query({ userId: 'user/id', token: 'reset token' })
+      .expect(200)
+      .expect('Content-Type', /text\/html/);
+
+    expect(changePassword.text).toContain(
+      '<a href="org.mibohio.app://change_password?userId=user%2Fid&amp;token=reset%20token">',
+    );
+    expect(changePassword.text).toContain(
+      'window.location.href="org.mibohio.app://change_password?userId=user%2Fid&token=reset%20token"',
+    );
+
+    const missingValues = await request(app.getHttpServer())
+      .get('/users/verify-redirect')
+      .expect(200);
+    expect(missingValues.text).toContain(
+      'org.mibohio.app://verify/undefined/code/undefined',
+    );
+  });
+
+  it('requires a verified session and records FCM tokens idempotently', async () => {
+    const verifiedToken = await createVerifiedToken(
+      registeredUserId,
+      'test.user@example.com',
+      jwtSecret,
+    );
+    const unverifiedToken = await new SignJWT({
+      email: 'test.user@example.com',
+      username: '',
+      verified: false,
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(registeredUserId)
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(jwtSecret));
+
+    await request(app.getHttpServer())
+      .post('/users/fcm-token')
+      .send({ token: 'device-token' })
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .post('/users/fcm-token')
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .send({ token: 'device-token' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/users/fcm-token')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .send({ token: '' })
+      .expect(400)
+      .expect(({ body }) =>
+        expect(body.message).toContain(
+          'El token de notificaciones es obligatorio',
+        ),
+      );
+
+    const registered = await request(app.getHttpServer())
+      .post('/users/fcm-token')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .send({ token: 'device-token' })
+      .expect(200);
+    expect(registered.body).toEqual({
+      message: 'FCM token registrado exitosamente',
+    });
+
+    await request(app.getHttpServer())
+      .post('/users/fcm-token')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .send({ token: 'device-token' })
+      .expect(200);
+
+    const storedUser = await userModel.findById(registeredUserId).lean().exec();
+    expect(storedUser?.fcmTokens).toEqual(['device-token']);
+  });
 });
 
 function dwellingFixture(

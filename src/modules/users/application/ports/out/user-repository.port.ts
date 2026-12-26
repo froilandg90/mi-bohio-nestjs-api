@@ -15,4 +15,5 @@ export interface UserRepositoryPort {
   savePassword(user: User): Promise<boolean>;
   verifyEmail(id: string): Promise<boolean>;
   updateProfile(id: string, changes: UserProfileUpdate): Promise<boolean>;
+  addFcmToken(id: string, token: string): Promise<boolean>;
 }
