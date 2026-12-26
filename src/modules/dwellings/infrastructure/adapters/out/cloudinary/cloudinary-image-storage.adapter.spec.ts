@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Buffer } from 'node:buffer';
 import type { ConfigService } from '@nestjs/config';
-import { DwellingImageDeletionFailedError } from '../../../../domain/errors/dwelling.errors.js';
+import {
+  DwellingImageDeletionFailedError,
+  DwellingImageUploadFailedError,
+} from '../../../../domain/errors/dwelling.errors.js';
 import { CloudinaryImageStorageAdapter } from './cloudinary-image-storage.adapter.js';
 
 describe('CloudinaryImageStorageAdapter', () => {
@@ -81,5 +84,58 @@ describe('CloudinaryImageStorageAdapter', () => {
     await expect(adapter.deleteImage('vivienda360/foto-1')).rejects.toThrow(
       DwellingImageDeletionFailedError,
     );
+  });
+
+  it('uploads bytes with server credentials and returns the storage identifiers', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          secure_url: 'https://res.cloudinary.example/home.jpg',
+          public_id: 'vivienda360/home',
+        }),
+        { status: 200 },
+      ),
+    );
+    await expect(
+      adapter.uploadImage({
+        bytes: new Uint8Array([0xff, 0xd8, 0xff]),
+        contentType: 'image/jpeg',
+        filename: 'home.jpg',
+      }),
+    ).resolves.toEqual({
+      url: 'https://res.cloudinary.example/home.jpg',
+      publicId: 'vivienda360/home',
+    });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, options] = fetchMock.mock.calls[0] ?? [];
+    if (!options) {
+      throw new Error('Cloudinary request options were not captured');
+    }
+    expect(url).toBe(
+      'https://cloudinary.example/v1_1/test-cloud/image/upload',
+    );
+    expect(options.method).toBe('POST');
+    expect(new Headers(options.headers).get('authorization')).toBe(
+      `Basic ${Buffer.from('test-key:test-secret').toString('base64')}`,
+    );
+    const formData = options.body as FormData;
+    expect(formData.get('folder')).toBe('vivienda360');
+    expect(formData.get('file')).toMatchObject({
+      name: 'home.jpg',
+      type: 'image/jpeg',
+    });
+  });
+
+  it('maps remote upload failures to a semantic domain error', async () => {
+    fetchMock.mockResolvedValue(new Response('failed', { status: 500 }));
+
+    await expect(
+      adapter.uploadImage({
+        bytes: new Uint8Array([0xff, 0xd8, 0xff]),
+        contentType: 'image/jpeg',
+        filename: 'home.jpg',
+      }),
+    ).rejects.toBeInstanceOf(DwellingImageUploadFailedError);
   });
 });

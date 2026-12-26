@@ -25,6 +25,12 @@ import {
   DwellingOrmEntity,
 } from '../src/modules/dwellings/infrastructure/adapters/out/persistence/entities/dwelling.schema.js';
 import {
+  DwellingLikeOrmEntity,
+} from '../src/modules/dwellings/infrastructure/adapters/out/persistence/entities/dwelling-like.schema.js';
+import {
+  DwellingViewOrmEntity,
+} from '../src/modules/dwellings/infrastructure/adapters/out/persistence/entities/dwelling-view.schema.js';
+import {
   CatalogPlanOrmEntity,
 } from '../src/modules/catalog/infrastructure/adapters/out/persistence/entities/catalog-plan.schema.js';
 import {
@@ -45,7 +51,12 @@ import {
 import {
   CreditAccountOrmEntity,
 } from '../src/modules/credits/infrastructure/adapters/out/persistence/entities/credit-account.schema.js';
-import { DWELLING_IMAGE_STORAGE_PORT } from '../src/modules/dwellings/application/ports/out/dwelling-account-deletion.port.js';
+import {
+  DWELLING_IMAGE_STORAGE_PORT,
+} from '../src/modules/dwellings/application/ports/out/dwelling-account-deletion.port.js';
+import {
+  DWELLING_IMAGE_UPLOAD_PORT,
+} from '../src/modules/dwellings/application/ports/out/dwelling-creation.port.js';
 import { configureApp } from '../src/shared/infrastructure/http/configure-app.js';
 
 describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)', () => {
@@ -80,11 +91,19 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
   const imageStorage = {
     deleteImage: vi.fn(async (_publicId: string) => {}),
   };
+  const imageUploader = {
+    uploadImage: vi.fn(async (_image: unknown) => ({
+      url: 'https://images.example/home.jpg',
+      publicId: 'vivienda360/test-home',
+    })),
+  };
 
   let server: MongoMemoryServer;
   let app: INestApplication<App>;
   let userModel: Model<UserOrmEntity>;
   let dwellingModel: Model<DwellingOrmEntity>;
+  let dwellingLikeModel: Model<DwellingLikeOrmEntity>;
+  let dwellingViewModel: Model<DwellingViewOrmEntity>;
   let notificationDeliveryModel: Model<NotificationDeliveryOrmEntity>;
   let searchPreferenceModel: Model<SearchPreferenceOrmEntity>;
   let catalogPlanModel: Model<CatalogPlanOrmEntity>;
@@ -115,6 +134,8 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       .useValue(emailSender)
       .overrideProvider(DWELLING_IMAGE_STORAGE_PORT)
       .useValue(imageStorage)
+      .overrideProvider(DWELLING_IMAGE_UPLOAD_PORT)
+      .useValue(imageUploader)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -126,6 +147,20 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     );
     dwellingModel = app.get<Model<DwellingOrmEntity>>(
       getModelToken(DwellingOrmEntity.name),
+    );
+    dwellingLikeModel = app.get<Model<DwellingLikeOrmEntity>>(
+      getModelToken(DwellingLikeOrmEntity.name),
+    );
+    dwellingViewModel = app.get<Model<DwellingViewOrmEntity>>(
+      getModelToken(DwellingViewOrmEntity.name),
+    );
+    await dwellingLikeModel.collection.createIndex(
+      { dwellingId: 1, userId: 1 },
+      { unique: true, name: 'uniq_dwellinglikes_dwellingId_userId' },
+    );
+    await dwellingViewModel.collection.createIndex(
+      { dwellingId: 1, userId: 1 },
+      { unique: true, name: 'uniq_dwellingviews_dwellingId_userId' },
     );
     notificationDeliveryModel = app.get<Model<NotificationDeliveryOrmEntity>>(
       getModelToken(NotificationDeliveryOrmEntity.name),
@@ -808,6 +843,299 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
       .get('/dwellings/my-dwellings?page=0')
       .set('Authorization', `Bearer ${ownerToken}`)
       .expect(400);
+  });
+
+  it('serves dwelling detail with optional auth, unique views and owner visibility', async () => {
+    const ownerId = new Types.ObjectId().toString();
+    const visitorId = new Types.ObjectId().toString();
+    const ownerEmail = 'dwelling-detail-owner@example.com';
+    const ownerToken = await createVerifiedToken(ownerId, ownerEmail, jwtSecret);
+    const visitorToken = await createVerifiedToken(
+      visitorId,
+      'dwelling-detail-visitor@example.com',
+      jwtSecret,
+    );
+    const active = await dwellingModel.create(
+      dwellingFixture({
+        user: { id: ownerId, name: 'Owner', email: ownerEmail },
+        publicationStatus: 'ACTIVE',
+        activeUntil: new Date(Date.now() + 86_400_000),
+      }),
+    );
+    const inactive = await dwellingModel.create(
+      dwellingFixture({
+        user: { id: ownerId, name: 'Owner', email: ownerEmail },
+        publicationStatus: 'INACTIVE',
+      }),
+    );
+    const activeId = String(active._id);
+    const inactiveId = String(inactive._id);
+
+    const anonymous = await request(app.getHttpServer())
+      .get(`/dwellings/${activeId}`)
+      .expect(200);
+    expect(anonymous.body).toMatchObject({
+      id: String(active._id),
+      location: { province: 'La Habana' },
+      details: [],
+      viewsCount: 0,
+    });
+
+    const firstView = await request(app.getHttpServer())
+      .get(`/dwellings/${activeId}`)
+      .set('Authorization', `Bearer ${visitorToken}`)
+      .expect(200);
+    const repeatView = await request(app.getHttpServer())
+      .get(`/dwellings/${activeId}`)
+      .set('Authorization', `Bearer ${visitorToken}`)
+      .expect(200);
+    expect(firstView.body.viewsCount).toBe(1);
+    expect(repeatView.body.viewsCount).toBe(1);
+    expect(
+      await dwellingViewModel.countDocuments({
+        dwellingId: active._id,
+        userId: visitorId,
+      }),
+    ).toBe(1);
+
+    await request(app.getHttpServer())
+      .get(`/dwellings/${inactiveId}`)
+      .expect(404);
+    await request(app.getHttpServer())
+      .get(`/dwellings/${inactiveId}`)
+      .set('Authorization', `Bearer ${visitorToken}`)
+      .expect(403);
+    await request(app.getHttpServer())
+      .get(`/dwellings/${inactiveId}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(200);
+    await request(app.getHttpServer())
+      .get('/dwellings/not-an-object-id')
+      .expect(400);
+  });
+
+  it('requires verified auth for likes and preserves the 201 toggle contract', async () => {
+    const ownerId = new Types.ObjectId().toString();
+    const likerId = new Types.ObjectId().toString();
+    const dwelling = await dwellingModel.create(
+      dwellingFixture({
+        user: {
+          id: ownerId,
+          name: 'Like owner',
+          email: 'dwelling-like-owner@example.com',
+        },
+      }),
+    );
+    const dwellingId = String(dwelling._id);
+    const token = await createVerifiedToken(
+      likerId,
+      'dwelling-liker@example.com',
+      jwtSecret,
+    );
+    const unverifiedToken = await new SignJWT({
+      email: 'dwelling-liker@example.com',
+      username: '',
+      verified: false,
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(likerId)
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(jwtSecret));
+
+    await request(app.getHttpServer())
+      .get(`/dwellings/${dwellingId}/like`)
+      .expect(401);
+    await request(app.getHttpServer())
+      .post(`/dwellings/${dwellingId}/like`)
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .expect(403);
+
+    const initial = await request(app.getHttpServer())
+      .get(`/dwellings/${dwellingId}/like`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(initial.body).toEqual({ liked: false, likesCount: 0 });
+
+    const liked = await request(app.getHttpServer())
+      .post(`/dwellings/${dwellingId}/like`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(liked.body).toEqual({ liked: true, likesCount: 1 });
+    const unliked = await request(app.getHttpServer())
+      .post(`/dwellings/${dwellingId}/like`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(unliked.body).toEqual({ liked: false, likesCount: 0 });
+    expect(
+      await dwellingLikeModel.countDocuments({
+        dwellingId: dwelling._id,
+        userId: likerId,
+      }),
+    ).toBe(0);
+
+    const concurrent = await Promise.all([
+      request(app.getHttpServer())
+        .post(`/dwellings/${dwellingId}/like`)
+        .set('Authorization', `Bearer ${token}`),
+      request(app.getHttpServer())
+        .post(`/dwellings/${dwellingId}/like`)
+        .set('Authorization', `Bearer ${token}`),
+    ]);
+    expect(concurrent.map((response) => response.status)).toEqual([201, 201]);
+    const finalState = await request(app.getHttpServer())
+      .get(`/dwellings/${dwellingId}/like`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(finalState.body.liked).toBe(
+      (await dwellingLikeModel.countDocuments({
+        dwellingId: dwelling._id,
+        userId: likerId,
+      })) === 1,
+    );
+    expect(finalState.body.likesCount).toBe(
+      await dwellingLikeModel.countDocuments({ dwellingId: dwelling._id }),
+    );
+  });
+
+  it('creates JSON and multipart dwellings, recalculating coverage and assigning uploads in order', async () => {
+    const userId = new Types.ObjectId().toString();
+    const email = 'dwelling-create-owner@example.com';
+    const now = new Date();
+    const startedAt = new Date(now.getTime() - 86_400_000);
+    const expiresAt = new Date(now.getTime() + 29 * 86_400_000);
+    await userModel.create({
+      _id: userId,
+      email,
+      password: 'unused-test-hash',
+      name: 'Create Owner',
+      phone: '+5350000000',
+      isActive: true,
+      fcmTokens: [],
+      subscription: {
+        plan: 'FREE',
+        status: 'ACTIVE',
+        startedAt,
+        expiresAt,
+        ads: [],
+      },
+    });
+    await catalogCurrencyModel.updateOne(
+      { code: 'CUP' },
+      { $set: { code: 'CUP', name: 'Peso cubano', enabled: true } },
+      { upsert: true },
+    );
+    await catalogRoofOptionModel.updateOne(
+      { category: 'MATERIAL', code: 'TILE' },
+      { $set: { category: 'MATERIAL', code: 'TILE', label: 'Teja', enabled: true } },
+      { upsert: true },
+    );
+    await catalogRoofOptionModel.updateOne(
+      { category: 'CONDITION', code: 'GOOD' },
+      { $set: { category: 'CONDITION', code: 'GOOD', label: 'Bueno', enabled: true } },
+      { upsert: true },
+    );
+
+    const token = await createVerifiedToken(userId, email, jwtSecret);
+    const payload = {
+      location: {
+        address: 'Calle 5',
+        division: 'Centro',
+        town: 'Playa',
+        province: 'La Habana',
+      },
+      contact: { name: 'Create Owner', phone: '+5350000000' },
+      details: [{ place: 'Fachada', amount: 1 }],
+      features: {
+        category: 'casa',
+        floor: 1,
+        cesspool: false,
+        meter: '110-220v',
+        telephone: false,
+        internet: false,
+      },
+      roof: {
+        composition: 'COMPLETE',
+        sections: [{ materialCode: 'TILE', conditionCode: 'GOOD', places: [] }],
+      },
+      listingType: 'venta',
+      price: 25000,
+      currency: 'CUP',
+      source: 'M’Bohio',
+    };
+
+    await request(app.getHttpServer())
+      .post('/dwellings/create')
+      .send(payload)
+      .expect(401);
+    const unverifiedToken = await new SignJWT({
+      email,
+      username: 'Create Owner',
+      verified: false,
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(userId)
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(jwtSecret));
+    await request(app.getHttpServer())
+      .post('/dwellings/create')
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .send(payload)
+      .expect(403);
+
+    const created = await request(app.getHttpServer())
+      .post('/dwellings/create')
+      .set('Authorization', `Bearer ${token}`)
+      .send(payload)
+      .expect(201);
+    expect(created.body).toMatchObject({
+      user: {
+        id: userId,
+        email,
+        name: 'Create Owner',
+      },
+      publicationStatus: 'ACTIVE',
+      publicationSource: 'FREE',
+      currency: 'CUP',
+    });
+    expect(created.body.details).toHaveLength(1);
+
+    const multipart = await request(app.getHttpServer())
+      .post('/dwellings/create')
+      .set('Authorization', `Bearer ${token}`)
+      .field('location[address]', 'Calle 6')
+      .field('location[division]', 'Centro')
+      .field('location[town]', 'Playa')
+      .field('location[province]', 'La Habana')
+      .field('contact[name]', 'Create Owner')
+      .field('contact[phone]', '+5350000000')
+      .field('details[0][place]', 'Sala')
+      .field('details[0][amount]', '1')
+      .field('features[category]', 'casa')
+      .field('features[floor]', '1')
+      .field('features[cesspool]', 'false')
+      .field('features[meter]', '110-220v')
+      .field('features[telephone]', 'false')
+      .field('features[internet]', 'false')
+      .field('roof[composition]', 'COMPLETE')
+      .field('roof[sections][0][materialCode]', 'TILE')
+      .field('roof[sections][0][conditionCode]', 'GOOD')
+      .field('listingType', 'venta')
+      .field('price', '25000')
+      .field('currency', 'CUP')
+      .field('source', 'M’Bohio')
+      .attach('files', Buffer.from([0xff, 0xd8, 0xff, 0x00]), {
+        filename: 'living-room.jpg',
+        contentType: 'image/jpeg',
+      });
+    expect(multipart.status, JSON.stringify(multipart.body)).toBe(201);
+    expect(multipart.body.details[0]).toMatchObject({
+      url: 'https://images.example/home.jpg',
+      public_id: 'vivienda360/test-home',
+    });
+    expect(imageUploader.uploadImage).toHaveBeenCalled();
+    expect(multipart.body.publicationStatus).toBe('INACTIVE');
   });
 
   it('requires a valid JWT and a verified email for publication eligibility', async () => {

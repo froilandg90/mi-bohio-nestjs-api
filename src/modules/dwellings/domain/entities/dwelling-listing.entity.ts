@@ -74,6 +74,18 @@ export class DwellingListing {
       }),
     };
   }
+
+  isPublished(referenceDate = new Date()): boolean {
+    return (
+      this.props.publicationStatus === 'ACTIVE' &&
+      (!this.props.activeUntil ||
+        this.props.activeUntil.getTime() >= referenceDate.getTime())
+    );
+  }
+
+  isOwnedBy(email: string): boolean {
+    return this.props.user.email === email;
+  }
 }
 
 function normalizeContacts(

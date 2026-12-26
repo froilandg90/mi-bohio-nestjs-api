@@ -1,11 +1,23 @@
 import {
+  BadRequestException,
   applyDecorators,
+  Body,
   Controller,
   Get,
+  Headers,
+  Param,
+  Post,
   Query,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
@@ -16,16 +28,40 @@ import {
 import { ListMyDwellingsUseCase } from '../../../../application/use-cases/list-my-dwellings.use-case.js';
 import { ListPublicDwellingsUseCase } from '../../../../application/use-cases/list-public-dwellings.use-case.js';
 import { GetDwellingPublicationEligibilityUseCase } from '../../../../application/use-cases/get-dwelling-publication-eligibility.use-case.js';
+import { GetDwellingDetailUseCase } from '../../../../application/use-cases/get-dwelling-detail.use-case.js';
+import { GetDwellingLikeUseCase } from '../../../../application/use-cases/get-dwelling-like.use-case.js';
+import { ToggleDwellingLikeUseCase } from '../../../../application/use-cases/toggle-dwelling-like.use-case.js';
+import { CreateDwellingUseCase } from '../../../../application/use-cases/create-dwelling.use-case.js';
 import type { AuthenticatedUser } from '../../../../../auth/domain/value-objects/authenticated-user.vo.js';
 import { CurrentUser } from '../../../../../../shared/infrastructure/http/decorators/current-user.decorator.js';
+import { OptionalAuth } from '../../../../../../shared/infrastructure/http/decorators/optional-auth.decorator.js';
 import { Public } from '../../../../../../shared/infrastructure/http/decorators/public.decorator.js';
 import { ZodValidationPipe } from '../../../../../../shared/infrastructure/http/pipes/zod-validation.pipe.js';
+import { z } from 'zod';
+import {
+  createDwellingSchema,
+  parseDwellingImageFiles,
+  parseDwellingMultipartFields,
+} from './dto/create-dwelling.schema.js';
 import {
   dwellingListQuerySchema,
   type DwellingListQueryDto,
 } from './dto/dwelling-list-query.schema.js';
-import { DwellingListHttpDto } from './dto/dwelling-list.http-dto.js';
+import {
+  DwellingListHttpDto,
+  DwellingListItemHttpDto,
+} from './dto/dwelling-list.http-dto.js';
 import { DwellingPublicationEligibilityHttpDto } from './dto/dwelling-publication-eligibility.http-dto.js';
+
+const dwellingIdSchema = z.string().regex(/^[\da-f]{24}$/i, 'Identificador de anuncio no válido');
+const imageUploadLimits = {
+  limits: {
+    files: 5,
+    fileSize: 5 * 1024 * 1024,
+    fields: 100,
+    fieldSize: 64 * 1024,
+  },
+};
 
 @ApiTags('dwellings')
 @Controller('dwellings')
@@ -34,6 +70,10 @@ export class DwellingsController {
     private readonly listMyDwellings: ListMyDwellingsUseCase,
     private readonly listPublicDwellings: ListPublicDwellingsUseCase,
     private readonly getPublicationEligibility: GetDwellingPublicationEligibilityUseCase,
+    private readonly getDwellingDetail: GetDwellingDetailUseCase,
+    private readonly getDwellingLike: GetDwellingLikeUseCase,
+    private readonly toggleDwellingLike: ToggleDwellingLikeUseCase,
+    private readonly createDwelling: CreateDwellingUseCase,
   ) {}
 
   @Public()
@@ -99,6 +139,136 @@ export class DwellingsController {
       addonPrice: eligibility.addonPrice,
       addonCurrency: eligibility.addonCurrency,
     };
+  }
+
+  @Post('create')
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'Crear un anuncio de vivienda' })
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @ApiBody({
+    schema: {
+      oneOf: [
+        { type: 'object', additionalProperties: true },
+        {
+          type: 'object',
+          properties: {
+            files: {
+              type: 'array',
+              items: { type: 'string', format: 'binary' },
+            },
+          },
+          additionalProperties: { type: 'string' },
+        },
+      ],
+    },
+  })
+  @ApiCreatedResponse({ type: DwellingListItemHttpDto })
+  @ApiBadRequestResponse({ description: 'Los datos del anuncio no son válidos.' })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido.' })
+  @ApiForbiddenResponse({
+    description: 'El correo electrónico del usuario no está verificado.',
+  })
+  @UseInterceptors(FilesInterceptor('files', 5, imageUploadLimits))
+  async create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers('content-type') contentType: string | undefined,
+    @Body() body: Record<string, unknown>,
+    @UploadedFiles() uploadedFiles: unknown,
+  ): Promise<DwellingListItemHttpDto> {
+    const raw = contentType?.includes('multipart/form-data')
+      ? parseDwellingMultipartFields(body)
+      : body;
+    const parsed = createDwellingSchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: parsed.error.issues.map((issue) => issue.message),
+        error: 'Bad Request',
+      });
+    }
+
+    let images: ReturnType<typeof parseDwellingImageFiles>;
+    try {
+      images = parseDwellingImageFiles(uploadedFiles);
+    } catch (error) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: error instanceof Error ? error.message : 'Imagen no válida',
+        error: 'Bad Request',
+      });
+    }
+
+    const dwelling = await this.createDwelling.execute({
+      ...parsed.data,
+      userId: user.id,
+      images,
+    });
+    return dwelling.toPrimitives() as DwellingListItemHttpDto;
+  }
+
+  @Get(':id/like')
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'Consultar el estado del like de un anuncio' })
+  @ApiOkResponse({
+    schema: {
+      type: 'object',
+      required: ['liked', 'likesCount'],
+      properties: {
+        liked: { type: 'boolean' },
+        likesCount: { type: 'integer' },
+      },
+    },
+  })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido.' })
+  @ApiForbiddenResponse({
+    description: 'El correo electrónico del usuario no está verificado.',
+  })
+  getLike(
+    @Param('id', new ZodValidationPipe(dwellingIdSchema)) dwellingId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.getDwellingLike.execute(dwellingId, user.id);
+  }
+
+  @Post(':id/like')
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'Alternar el like de un anuncio' })
+  @ApiCreatedResponse({
+    schema: {
+      type: 'object',
+      required: ['liked', 'likesCount'],
+      properties: {
+        liked: { type: 'boolean' },
+        likesCount: { type: 'integer' },
+      },
+    },
+  })
+  @ApiBadRequestResponse({ description: 'Identificador de anuncio no válido.' })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido.' })
+  @ApiForbiddenResponse({
+    description: 'El correo electrónico del usuario no está verificado.',
+  })
+  toggleLike(
+    @Param('id', new ZodValidationPipe(dwellingIdSchema)) dwellingId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.toggleDwellingLike.execute(dwellingId, user.id);
+  }
+
+  @Get(':id')
+  @OptionalAuth()
+  @ApiOperation({ summary: 'Obtener el detalle de un anuncio' })
+  @ApiOkResponse({ type: DwellingListItemHttpDto })
+  @ApiBadRequestResponse({ description: 'Identificador de anuncio no válido.' })
+  @ApiForbiddenResponse({ description: 'No tienes permiso para ver este anuncio.' })
+  async detail(
+    @Param('id', new ZodValidationPipe(dwellingIdSchema)) dwellingId: string,
+    @CurrentUser() user?: AuthenticatedUser,
+  ): Promise<DwellingListItemHttpDto> {
+    return await this.getDwellingDetail.execute({
+      dwellingId,
+      user: user ? { id: user.id, email: user.email } : undefined,
+    }) as DwellingListItemHttpDto;
   }
 }
 

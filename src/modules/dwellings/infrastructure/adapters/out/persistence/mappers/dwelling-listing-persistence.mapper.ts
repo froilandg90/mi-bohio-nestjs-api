@@ -11,10 +11,11 @@ export class DwellingListingPersistenceMapper {
       ? row.details.map((value) => {
           const detail = asRecord(value);
           const externalId = readOptionalString(detail.external_id);
+          const publicId = readOptionalString(detail.public_id);
           return {
             ...detail,
-            external_id: externalId,
-            public_id: externalId,
+            external_id: externalId ?? publicId,
+            public_id: externalId ?? publicId,
           } as DwellingListingDetail;
         })
       : [];

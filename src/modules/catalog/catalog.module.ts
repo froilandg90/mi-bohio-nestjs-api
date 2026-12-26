@@ -82,6 +82,10 @@ import { MongooseCatalogPlanRepositoryAdapter } from './infrastructure/adapters/
       }),
     },
   ],
-  exports: [GetPlanPublicationCapabilitiesUseCase],
+  exports: [
+    GetPlanPublicationCapabilitiesUseCase,
+    ListCatalogCurrenciesUseCase,
+    ListCatalogRoofOptionsUseCase,
+  ],
 })
 export class CatalogModule {}
