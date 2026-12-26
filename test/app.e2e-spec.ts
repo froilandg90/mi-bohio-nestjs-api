@@ -1557,6 +1557,64 @@ describe('Startup, auth, account and public dwelling list HTTP contracts (e2e)',
     const storedUser = await userModel.findById(registeredUserId).lean().exec();
     expect(storedUser?.fcmTokens).toEqual(['device-token']);
   });
+
+  it('requires a verified session and removes FCM tokens idempotently', async () => {
+    const verifiedToken = await createVerifiedToken(
+      registeredUserId,
+      'test.user@example.com',
+      jwtSecret,
+    );
+    const unverifiedToken = await new SignJWT({
+      email: 'test.user@example.com',
+      username: '',
+      verified: false,
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(registeredUserId)
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(jwtSecret));
+
+    await request(app.getHttpServer())
+      .delete('/users/fcm-token')
+      .send({ token: 'device-token' })
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .delete('/users/fcm-token')
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .send({ token: 'device-token' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .delete('/users/fcm-token')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .send({ token: '' })
+      .expect(400)
+      .expect(({ body }) =>
+        expect(body.message).toContain(
+          'El token de notificaciones es obligatorio',
+        ),
+      );
+
+    const removed = await request(app.getHttpServer())
+      .delete('/users/fcm-token')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .send({ token: 'device-token' })
+      .expect(200);
+    expect(removed.body).toEqual({
+      message: 'FCM token removido exitosamente',
+    });
+
+    await request(app.getHttpServer())
+      .delete('/users/fcm-token')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .send({ token: 'device-token' })
+      .expect(200);
+
+    const storedUser = await userModel.findById(registeredUserId).lean().exec();
+    expect(storedUser?.fcmTokens).toEqual([]);
+  });
 });
 
 function dwellingFixture(

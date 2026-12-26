@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
@@ -24,6 +25,7 @@ import {
 import { GetUserProfileUseCase } from '../../../../application/use-cases/get-user-profile.use-case.js';
 import { GetUserSubscriptionUseCase } from '../../../../application/use-cases/get-user-subscription.use-case.js';
 import { RegisterUserFcmTokenUseCase } from '../../../../application/use-cases/register-user-fcm-token.use-case.js';
+import { RemoveUserFcmTokenUseCase } from '../../../../application/use-cases/remove-user-fcm-token.use-case.js';
 import { UpdateUserProfileUseCase } from '../../../../application/use-cases/update-user-profile.use-case.js';
 import type { AuthenticatedUser } from '../../../../../auth/domain/value-objects/authenticated-user.vo.js';
 import { CurrentUser } from '../../../../../../shared/infrastructure/http/decorators/current-user.decorator.js';
@@ -65,6 +67,7 @@ export class UsersController {
     private readonly getUserSubscription: GetUserSubscriptionUseCase,
     private readonly updateUserProfile: UpdateUserProfileUseCase,
     private readonly registerUserFcmToken: RegisterUserFcmTokenUseCase,
+    private readonly removeUserFcmToken: RemoveUserFcmTokenUseCase,
   ) {}
 
   @Get('verify-redirect')
@@ -128,6 +131,33 @@ export class UsersController {
     return this.registerUserFcmToken
       .execute(user.id, body.token)
       .then(() => ({ message: 'FCM token registrado exitosamente' }));
+  }
+
+  @Delete('fcm-token')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'Eliminar un token de notificaciones FCM' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['token'],
+      properties: { token: { type: 'string', minLength: 1 } },
+    },
+  })
+  @ApiOkResponse({
+    schema: { example: { message: 'FCM token removido exitosamente' } },
+  })
+  @ApiBadRequestResponse({ description: 'El token de notificaciones es obligatorio.' })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido.' })
+  @ApiForbiddenResponse({ description: 'El correo electrónico no está verificado.' })
+  removeFcmToken(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(fcmTokenSchema))
+    body: z.infer<typeof fcmTokenSchema>,
+  ): Promise<UserMessageHttpDto> {
+    return this.removeUserFcmToken
+      .execute(user.id, body.token)
+      .then(() => ({ message: 'FCM token removido exitosamente' }));
   }
 
   @Get('profile')

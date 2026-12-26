@@ -81,6 +81,25 @@ describe('User subscription state', () => {
     );
   });
 
+  it('removes FCM tokens idempotently and rejects empty tokens', () => {
+    const user = User.reconstitute({
+      email: 'person@example.com',
+      fcmTokens: ['device-token', 'other-token'],
+      subscription: {
+        plan: 'FREE',
+        status: 'ACTIVE',
+        ads: [],
+      },
+    });
+
+    expect(user.removeFcmToken('device-token')).toBe(true);
+    expect(user.removeFcmToken('device-token')).toBe(false);
+    expect(user.toPrimitives().fcmTokens).toEqual(['other-token']);
+    expect(() => user.removeFcmToken('')).toThrow(
+      'El token de notificaciones es obligatorio',
+    );
+  });
+
   it('advances expired free subscription windows in 30-day periods', () => {
     const user = User.reconstitute({
       id: '66f000000000000000000001',

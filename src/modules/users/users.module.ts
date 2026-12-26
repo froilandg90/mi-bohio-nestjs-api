@@ -6,6 +6,7 @@ import { GetUserProfileUseCase } from './application/use-cases/get-user-profile.
 import { GetUserSubscriptionUseCase } from './application/use-cases/get-user-subscription.use-case.js';
 import { UpdateUserProfileUseCase } from './application/use-cases/update-user-profile.use-case.js';
 import { RegisterUserFcmTokenUseCase } from './application/use-cases/register-user-fcm-token.use-case.js';
+import { RemoveUserFcmTokenUseCase } from './application/use-cases/remove-user-fcm-token.use-case.js';
 import {
   CreateUnverifiedUserUseCase,
 } from './application/use-cases/create-unverified-user.use-case.js';
@@ -33,6 +34,7 @@ import { USER_REPOSITORY_PORT } from './application/ports/out/user-repository.po
     GetUserSubscriptionUseCase,
     UpdateUserProfileUseCase,
     RegisterUserFcmTokenUseCase,
+    RemoveUserFcmTokenUseCase,
     FindUserForAuthUseCase,
     FindUserByEmailForAuthUseCase,
     CreateUnverifiedUserUseCase,

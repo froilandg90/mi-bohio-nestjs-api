@@ -119,6 +119,19 @@ export class User {
     return true;
   }
 
+  removeFcmToken(token: string): boolean {
+    if (token.length === 0) {
+      throw new UserFcmTokenRequiredError();
+    }
+
+    const remainingTokens = this.props.fcmTokens.filter(
+      (storedToken) => storedToken !== token,
+    );
+    const removed = remainingTokens.length !== this.props.fcmTokens.length;
+    this.props.fcmTokens = remainingTokens;
+    return removed;
+  }
+
   updateProfile(input: UserProfileUpdate): UserProfileUpdate {
     const changes: UserProfileUpdate = {};
     for (const field of ['name', 'surname', 'phone', 'address'] as const) {

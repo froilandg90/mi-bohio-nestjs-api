@@ -19,6 +19,7 @@ describe('UpdateUserProfileUseCase', () => {
     verifyEmail: vi.fn(),
     updateProfile,
     addFcmToken: vi.fn(),
+    removeFcmToken: vi.fn(),
   };
   const getUserProfile = {
     execute: getProfile,

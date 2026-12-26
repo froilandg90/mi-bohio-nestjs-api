@@ -6,7 +6,7 @@
 
 ## Estado de implementación
 
-> Actualizado el **2026-12-25**. Hay **23 de los 27 endpoints implementados** y **4 pendientes**: esta iteración incorpora los redirects HTML para deep links y el registro idempotente del token FCM.
+> Actualizado el **2026-12-25**. Hay **24 de los 27 endpoints implementados** y **3 pendientes**: esta iteración incorpora la eliminación idempotente de tokens FCM.
 
 | Endpoint / capacidad | Estado | Implementación / observación |
 | --- | --- | --- |
@@ -28,6 +28,7 @@
 | `GET /users/verify-redirect` | ✅ Implementado | Público; HTML `text/html` abre `org.mibohio.app://verify/.../code/...` con valores codificados y fallback a los 1.5 s. |
 | `GET /users/change-password-redirect` | ✅ Implementado | Público; HTML `text/html` abre `org.mibohio.app://change_password?...` con valores codificados y fallback a los 1.5 s. |
 | `POST /users/fcm-token` | ✅ Implementado | JWT verificado requerido; rechaza token vacío, registra mediante `$addToSet` idempotente y devuelve el mensaje heredado. |
+| `DELETE /users/fcm-token` | ✅ Implementado | JWT verificado requerido; rechaza token vacío, elimina mediante `$pull` idempotente y devuelve el mensaje heredado. |
 | `GET /dwellings/list` | ✅ Implementado | Feed público paginado; soporta filtros de anuncios, incluidos `popular=true` y `recent=true` usados por la app, y conserva la forma de respuesta y presentación de imágenes del contrato Deno. |
 | `GET /dwellings/my-dwellings` | ✅ Implementado | JWT verificado requerido; limita por `user.email` del token, pagina con la respuesta estándar y conserva anuncios propios inactivos, vencidos e importados. |
 | `GET /dwellings/publication-eligibility` | ✅ Implementado | JWT verificado requerido; aplica capacidades del plan, ventana gratuita y anuncios contabilizables; conserva reasons y precio/moneda del add-on del contrato Deno. |
@@ -38,12 +39,12 @@
 
 **Base compartida lista parcialmente:** Configuración Zod y Mongo, conexión Mongoose con `autoIndex: false`, `DomainError`/filtro HTTP, `MongoId`, validación Zod, decoradores `@Public`/`@AllowUnverified`/`@OptionalAuth`/`@CurrentUser`, guard JWT compatible con tokens legacy y autenticación opcional, y CORS/OpenAPI. No se implementó aún `HealthModule`.
 
-**Verificación de esta iteración:** `npm run lint`, `npm test` (**40 archivos, 109 tests**), `npm run test:e2e` (**21 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
+**Verificación de esta iteración:** `npm run lint`, `npm test` (**41 archivos, 114 tests**), `npm run test:e2e` (**22 tests**) y `npm run build`. El e2e usa MongoDB aislado y reemplaza el puerto de correo por un mock; no realiza envíos reales a Resend.
 
 ### Pendiente inmediato
 
 - Auth: `GET /auth/me`.
-- Users: `DELETE /users/fcm-token` y `DELETE /users/account`.
+- Users: `DELETE /users/account`.
 - Credits: `GET /me/credit-account`.
 - Completar `credits` y las operaciones pendientes de `notifications` (solo los dos GET de lectura están implementados).
 - `GET /dwellings/list`, `GET /dwellings/my-dwellings` y `GET /dwellings/publication-eligibility` ya están implementados; detalle, creación/edición y demás operaciones de Inmuebles se mantienen en la fase posterior correspondiente.
@@ -502,7 +503,7 @@ Habilita CORS permitiendo:
 
 ---
 
-## 6. Contratos HTTP Exhaustivos (27 Endpoints Planificados: 23 Implementados y 4 Pendientes)
+## 6. Contratos HTTP Exhaustivos (27 Endpoints Planificados: 24 Implementados y 3 Pendientes)
 
 > **ATENCIÓN A `@HttpCode` EN NESTJS:** En NestJS `@Post()` devuelve `201` por defecto. Cinco endpoints `POST` heredados devuelven **`200`** y están marcados explícitamente con `@HttpCode(200)` abajo. No omitas el decorador.
 
@@ -1149,7 +1150,7 @@ Ejecuta la implementación en estas **9 etapas incrementales**, verificando comp
 
 ### Etapa 6 — Módulo `users`
 1. Implementar agregado `User` y `UserSubscription` en `domain/` con toda la máquina de estados de `refreshSubscriptionState()` (`FREE` cada 30 días, `ADMIN` auto-renovable cada mes salvo `CANCELED`, caída de `PAID`/`DESTACADO` vencido a `FREE` preservando `ads`).
-2. Implementar los casos de uso de perfil, suscripción, FCM tokens, borrado de cuenta en cascada y casos de uso internos exportados para `AuthModule`. El registro FCM y los endpoints `GET /users/profile`, `PATCH /users/profile` y `GET /users/subscription` están implementados.
+2. Implementar los casos de uso de perfil, suscripción, FCM tokens, borrado de cuenta en cascada y casos de uso internos exportados para `AuthModule`. El registro y la eliminación de tokens FCM, y los endpoints `GET /users/profile`, `PATCH /users/profile` y `GET /users/subscription` están implementados.
 3. Implementar adaptadores Mongoose (`users`), adaptadores ACL hacia `CatalogModule`, `CreditsModule` y `NotificationsModule`, helper de destrucción en Cloudinary y controladores para perfil, redirects y cuenta. Los redirects HTML y el controlador FCM están implementados.
 4. Completar tests unitarios exhaustivos de `User.refreshSubscriptionState` y `DeleteUserAccountUseCase` + tests de integración/e2e restantes. `PATCH /users/profile` ya tiene cobertura para ignorar `""`, autenticación, validación, respuesta compatible y campos no permitidos; quedan `409` por créditos > 0 y cascada completa con mock HTTP local de Cloudinary.
 
