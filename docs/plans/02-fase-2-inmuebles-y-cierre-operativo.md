@@ -1,17 +1,16 @@
 # Plan de Implementación — Fase 2: Inmuebles y Cierre Operativo
 
-> **Estado:** propuesta de alcance basada en el repositorio NestJS, el contrato de `mi_bohio_deno_api` y sus consumidores encontrados en `mi_bohio_mobile`.  
-> **Fecha:** 2026-12-25.  
-> **Objetivo:** completar los dos endpoints pendientes de Fase 1, cerrar la base operativa y migrar a NestJS el slice de Inmuebles de usuario sin romper los contratos heredados de Deno.
+> **Estado:** alcance principal implementado en NestJS; los pendientes restantes se trasladan a la Fase 3.
+> **Actualizado:** 2026-12-26.
+> **Objetivo:** cerrar la base operativa y migrar a NestJS el slice de Inmuebles de usuario, preservando los contratos heredados de Deno.
 
 ---
 
 ## 1. Decisiones de alcance
 
-### Incluido
+### Alcance implementado
 
-1. Los dos endpoints que se trasladan desde Fase 1:
-   - `GET /auth/me`
+1. Endpoint de créditos trasladado desde Fase 1:
    - `GET /me/credit-account`
 2. Base operativa:
    - `GET /health`
@@ -20,58 +19,44 @@
 3. Slice de Inmuebles para usuarios:
    - Detalle, vistas, likes y reportes.
    - Crear, editar y borrar anuncios.
-   - Activar, desactivar y actualizar el estado de publicación.
+   - Activar y desactivar anuncios.
    - Carga y destrucción de imágenes de Cloudinary dentro de crear/editar/borrar.
-4. Pruebas de paridad basadas en los contratos Deno y los modelos/consumidores Flutter.
+4. Pruebas unitarias y e2e para el comportamiento implementado.
 
-### Explícitamente diferido
+### Trasladado a la Fase 3
 
-- Cartera completa de créditos: movimientos, tasas, cotizaciones, compras, recargas, pagos Wallet y métodos de pago.
-- Compra de add-ons de publicación y de planes con créditos.
-- Operaciones de escritura/administración de notificaciones, pagos, contacto y administración.
-- Paneles y rutas `/admin/dwellings...`.
-- Endpoints independientes `POST /cloudinary/upload` y `POST /cloudinary/upload-multiple`: no se encontró que Flutter los consuma; Flutter adjunta los archivos a crear/editar.
-- Mejoras generales heredadas de la sección 7.1 del plan de Fase 1 —bloqueo de intentos OTP, hash de tokens de recuperación, caché de catálogos y otras optimizaciones—, salvo que se acuerde incorporarlas por separado.
+- `GET /auth/me`.
+- `PATCH /dwellings/:id/publication-status`.
+- Despliegue controlado y verificación de los índices únicos para likes y vistas.
+- Auditoría de paridad que todavía falte entre contratos Deno y respuestas NestJS.
+- Smoke test de Cloudinary contra una configuración real en ambiente controlado.
+- Cartera completa de créditos, compras, recargas, pagos Wallet y métodos de pago.
+- Operaciones de escritura y detalle de notificaciones, y `POST /contact-us`.
 
-### Consecuencia funcional aceptada
-
-Flutter tiene una sola URL base (`DENO_API_BASE_URL`). La decisión actual es que las operaciones de wallet y compras de crédito **no estarán disponibles en el alcance de esta fase** cuando esas rutas se sirvan desde NestJS:
-
-- `CreditWalletPage` requiere más endpoints que el saldo y no cargará su contenido completo.
-- La compra de planes y add-ons de publicación no estará disponible.
-- Si crear un anuncio no tiene cobertura gratuita o de plan, Deno crea el anuncio `INACTIVE`; sin la compra de add-on no se podrá activar por ese flujo.
-
-La liberación de Flutter debe hacer visible esta limitación y evitar presentar acciones de compra que terminen en un error genérico. Si se cambia la decisión y se necesita conservar esos flujos durante la migración, se requiere otro alcance para portarlos o mantenerlos detrás de routing compatible.
+El inventario de rutas móviles es una referencia de contratos para la API. Esta planificación no incluye cambios en Flutter ni cambiar su URL base.
 
 ---
 
 ## 2. Estado actual y límites de la migración
 
-- NestJS ya implementa:
-  - `GET /dwellings/list`
-  - `GET /dwellings/my-dwellings`
-  - `GET /dwellings/publication-eligibility`
-- NestJS ya tiene lectura y lógica interna de saldo de créditos, pero no expone `GET /me/credit-account`.
-- NestJS ya tiene casos de uso para consultar y eliminar la cuenta de créditos, utilizados por el borrado de cuenta.
+- NestJS implementa `GET /health`, `GET /ready` y graceful shutdown.
+- NestJS implementa `GET /me/credit-account`.
+- NestJS implementa el slice de Inmuebles incluido: listados, detalle, elegibilidad, likes, reportes, creación, edición, borrado, activación y desactivación.
+- El borrado de anuncios limpia likes/vistas asociados y conserva los reportes como auditoría.
+- NestJS implementa los GET de notificaciones de arranque: `GET /notifications/deliveries` y `GET /notifications/search-preferences`.
 - `DwellingListing` en NestJS es una proyección de lectura. No es todavía un agregado de escritura.
 - La configuración de Dwellings de NestJS y Deno usa esquemas permisivos (`strict: false`) para conservar campos históricos.
-- `/auth/me` está en Deno y acepta sesiones no verificadas. No se encontró un consumidor directo de esta ruta en el código Flutter actual; se porta por paridad con el contrato existente.
-- El plan de Fase 1 contabiliza 27 endpoints. Los dos trasladados dejan de ser pendientes de Fase 1 y pasan a este alcance; `/health` y `/ready` no forman parte de ese conteo.
-
-**No hacer un cambio global de URL base sin auditar todas las rutas que Flutter todavía envía a Deno.** Además de créditos, hay operaciones de notificaciones, pagos, métodos de pago y contacto que no pertenecen a este alcance. Una migración por fases debe conservar esas rutas o deshabilitarlas deliberadamente.
+- `GET /auth/me` no está implementado en NestJS; se conserva como pendiente de paridad para la Fase 3.
+- `PATCH /dwellings/:id/publication-status` no está implementado en NestJS; se conserva por compatibilidad con el contrato Deno aunque no se encontró un consumidor móvil actual.
+- Los schemas declaran los índices únicos de `dwellinglikes` y `dwellingviews`, pero `autoIndex` está desactivado; falta el despliegue/verificación controlados.
+- Faltan la revisión final de paridad HTTP y el smoke test real de Cloudinary.
+- La Fase 3 también cubrirá otras operaciones de API que la app móvil consume y que aún no ofrece NestJS. El detalle está en [el plan de Fase 3](03-fase-3-creditos-notificaciones-y-cierre.md).
 
 ---
 
-## 3. Contratos HTTP incluidos
+## 3. Contratos HTTP implementados y compatibilidad diferida
 
-### 3.1 Endpoints trasladados de Fase 1
-
-#### `GET /auth/me`
-
-- **Acceso:** Bearer JWT válido; permite usuario no verificado.
-- **Compatibilidad:** tokens heredados sin claim `verified` se tratan como verificados por el guard existente.
-- **Respuesta `200`:** claims `{ id, username, email }`, sin requerir consulta adicional de usuario.
-- **Errores principales:** `401` si falta o no es válido el token.
+### 3.1 Endpoint de cuenta trasladado de Fase 1
 
 #### `GET /me/credit-account`
 
@@ -83,7 +68,9 @@ La liberación de Flutter debe hacer visible esta limitación y evitar presentar
   { "balanceCredits": 0 }
   ```
 
-- **Nota:** este endpoint solo da el saldo. No implementa movimientos, compras, recargas ni pagos.
+- **Estado:** implementado. Este endpoint solo da el saldo; movimientos, compras, recargas y pagos forman parte de la Fase 3.
+
+`GET /auth/me` queda fuera del cierre implementado de esta fase y se planifica en la Fase 3.
 
 ### 3.2 Detalle, vistas, likes y reportes
 
@@ -149,7 +136,7 @@ La liberación de Flutter debe hacer visible esta limitación y evitar presentar
 
 - `PATCH /dwellings/{id}/activate`: respuesta `200` con anuncio completo. Recalcular elegibilidad en el servidor; no confiar en el GET previo. Si el plan no permite activar el anuncio, mantener el error `400` heredado.
 - `PATCH /dwellings/{id}/deactivate`: respuesta `200` con anuncio completo.
-- `PATCH /dwellings/{id}/publication-status`: aceptar `{ "status": ... }` y conservar la ruta Deno aunque no se encontró un consumidor Flutter actual.
+- `PATCH /dwellings/{id}/publication-status`: pendiente y trasladado a la Fase 3; preservar el body, los estados admitidos y los errores del contrato Deno.
 - No habilitar un beneficio de add-on ni descontar créditos en estos casos de uso mientras las compras estén fuera de alcance.
 
 ### 3.4 Health y readiness
@@ -207,7 +194,7 @@ Portar y probar las reglas del dominio Deno:
 
 - Las rutas mutantes de usuario requieren JWT verificado, salvo el detalle público con auth opcional.
 - Propietario se determina con el claim/email del JWT y el documento; nunca confiar en `user.id` enviado por cliente.
-- **Decisión pendiente antes de implementar el borrado:** Deno elimina el anuncio y sus imágenes, pero no limpia explícitamente `dwellinglikes`, `dwellingviews` ni `dwelling_reports` asociados al anuncio. Recomendación: borrar likes y vistas huérfanos y conservar reportes como auditoría, sin cambiar el contrato HTTP. Acordar la política antes del caso de uso y sus pruebas.
+- **Política aplicada al borrado:** eliminar likes y vistas huérfanos y conservar reportes como auditoría, sin cambiar el contrato HTTP.
 
 ---
 
@@ -228,50 +215,51 @@ Para `/auth/me`, crear un Use Case de lectura de la identidad autenticada que pr
 
 ---
 
-## 6. Secuencia de implementación
+## 6. Secuencia de implementación y cierre
 
-### Etapa 0 — Contrato de paridad
+### Etapa 0 — Contrato de paridad (cierre pendiente)
 
 1. Mantener como fuentes de verdad:
    - Deno: `src/routes/auth.ts`, `src/routes/internal-credit.ts`, `src/routes/dwellings.ts`, `src/routes/dwelling-write.ts`, `src/routes/cloudinary.ts`, `src/route-guards.ts`.
    - Flutter: `lib/repository/api_provider.dart`, `lib/data/models/dwelling_model.dart`, páginas/blocs de detalle, likes, reportes, mis anuncios y formulario de anuncio.
 2. Congelar por operación request, response, status, auth, errores, persistencia, efectos externos y caller Flutter.
-3. Confirmar la decisión de borrado de interacciones huérfanas de la sección 4.5.
+3. La política de borrado quedó definida e implementada: eliminar likes/vistas y conservar reportes.
+4. Completar la comparación de paridad que falte; el cierre de esta auditoría pasa a la Fase 3.
 
-### Etapa 1 — Operaciones compartidas y endpoints trasladados
+### Etapa 1 — Operaciones compartidas y endpoints trasladados (parcial; pendientes a Fase 3)
 
-1. Implementar `/health`, `/ready`, Observe ignore y graceful shutdown.
-2. Implementar `GET /auth/me`; probar token verificado, no verificado, heredado sin claim y ausente/inválido.
-3. Implementar `GET /me/credit-account`; probar saldo existente, cuenta inexistente `0`, 401 y 403.
-4. Actualizar Swagger/OpenAPI con contratos y respuestas de error.
+1. Implementados `/health`, `/ready` y graceful shutdown.
+2. Implementado `GET /me/credit-account`; `GET /auth/me` queda pendiente para la Fase 3.
+3. Conservar en la Fase 3 las pruebas de contrato faltantes y actualizar Swagger/OpenAPI al implementar `/auth/me`.
 
-### Etapa 2 — Modelo y adaptadores de Inmuebles
+### Etapa 2 — Modelo y adaptadores de Inmuebles (implementada)
 
 1. Definir el agregado de escritura y sus invariantes sin romper la proyección de lectura ya existente.
 2. Implementar mappers y repositorios para anuncios, likes, vistas y reportes.
-3. Definir y desplegar índices requeridos de forma controlada.
+3. Definidos los índices en schemas; su despliegue y verificación controlados quedan pendientes para la Fase 3.
 4. Implementar puertos/adaptadores para catálogo, cuenta/suscripción y Cloudinary.
 
-### Etapa 3 — Detalle e interacciones
+### Etapa 3 — Detalle e interacciones (implementada)
 
 1. `GET /dwellings/{id}` y persistencia de vistas únicas.
 2. GET/POST de likes, conservando el toggle y la respuesta heredada.
 3. POST de reportes y validación del enum/description.
 
-### Etapa 4 — Escritura, imágenes y publicación
+### Etapa 4 — Escritura, imágenes y publicación (parcial; cierre en Fase 3)
 
 1. POST create con JSON/multipart, validación, cobertura y carga Cloudinary.
 2. PATCH edit parcial, incluyendo borrado de precio, reemplazo de imágenes y compensación de fallos.
-3. PATCH activate/deactivate/publication-status con ownership y recálculo de reglas.
+3. Implementados PATCH activate/deactivate. `PATCH publication-status` queda pendiente para la Fase 3.
 4. DELETE con Cloudinary, persistencia y política aprobada para likes/vistas/reportes.
-5. Reflejar en Flutter que compras de créditos/add-ons están diferidas y no ofrecer una acción que falle con 404. El anuncio sin cobertura puede quedar `INACTIVE`.
+5. El smoke test real de Cloudinary queda pendiente para la Fase 3.
 
-### Etapa 5 — Verificación y liberación
+### Etapa 5 — Verificación y liberación (cierre pendiente)
 
-1. Completar pruebas unitarias, integración y e2e de todos los casos de aceptación.
-2. Ejecutar lint, unit tests, e2e, build y auditoría de límites hexagonales.
-3. Hacer smoke test de configuración real de Cloudinary solo en ambiente controlado; no imprimir credenciales.
-4. Auditar toda ruta que el cliente aún envía a Deno antes de cambiar `DENO_API_BASE_URL`. No hacer cutover global mientras rutas fuera de Fase 2 no estén preservadas o explícitamente deshabilitadas.
+1. Las suites actuales pasan; quedan pruebas de paridad específicas y validación de producción controlada.
+2. Lint, unit tests, e2e, build y auditoría de límites hexagonales pasaron para la implementación actual.
+3. Hacer el smoke test con Cloudinary real solo en ambiente controlado; no imprimir credenciales.
+4. Desplegar y verificar índices únicos según `docs/runbooks/dwelling-interaction-indexes.md`.
+5. Los cambios de URL base o de Flutter no forman parte del alcance de esta fase ni de la Fase 3.
 
 ---
 
@@ -279,8 +267,8 @@ Para `/auth/me`, crear un Use Case de lectura de la identidad autenticada que pr
 
 ### Auth y crédito trasladados
 
-- `/auth/me`: JWT ausente/inválido, JWT no verificado, token heredado sin claim `verified`, forma exacta de respuesta.
-- `/me/credit-account`: saldo existente, inexistente → `0`, usuario no verificado y anónimo.
+- `/me/credit-account`: saldo existente, inexistente → `0`, usuario no verificado y anónimo (implementado y cubierto).
+- `/auth/me`: JWT ausente/inválido, JWT no verificado, token heredado sin claim `verified`, forma exacta de respuesta (pendiente a Fase 3).
 
 ### Detalle
 
@@ -305,7 +293,8 @@ Para `/auth/me`, crear un Use Case de lectura de la identidad autenticada que pr
 - FREE dentro/fuera de ventana, límite de publicaciones, PAID/ADMIN, vigencia de anuncio.
 - Crear sin cobertura conserva estado `INACTIVE`; compra de add-on queda fuera de esta fase.
 - La edición conserva campos no enviados y respeta `"null"` para retirar precio/moneda.
-- Eliminar solo propietario, limpieza de imágenes y política acordada de registros relacionados.
+- Eliminar solo propietario, limpieza de imágenes y política aplicada de registros relacionados.
+- `PATCH publication-status`: estados admitidos, propiedad y respuestas del contrato Deno (pendiente a Fase 3).
 
 ### Pruebas de referencia existentes
 
@@ -315,10 +304,10 @@ Para `/auth/me`, crear un Use Case de lectura de la identidad autenticada que pr
 
 ---
 
-## 8. Fuera de alcance y riesgos a revisar después
+## 8. Pendientes trasladados y fuera de alcance
 
-- Wallet completo y compra de add-ons/planes: afecta `CreditWalletPage`, `plans_page.dart` y el flujo de cobertura de `MyDwellingsPage`.
-- Rutas de mutación de notificaciones y pagos: Flutter aún las consume, pero no son parte del slice definido aquí; requieren seguir disponibles o tener una fase propia antes de un corte global.
+- `GET /auth/me`, `PATCH /dwellings/:id/publication-status`, despliegue de índices únicos, auditoría de paridad restante y smoke test de Cloudinary: trasladados a la Fase 3.
+- Wallet completo y compra de add-ons/planes, junto con rutas de escritura/detalle de notificaciones y contacto: planificados como migración API en la Fase 3.
 - Rutas administrativas y operaciones de importación.
 - Endpoints independientes de Cloudinary, mientras no se identifique un consumidor distinto de Flutter.
 - Endurecimientos heredados de Fase 1:
@@ -327,4 +316,4 @@ Para `/auth/me`, crear un Use Case de lectura de la identidad autenticada que pr
   - caché de catálogos/capacidades;
   - optimizar limpiezas de likes e imágenes.
 
-La salida de Fase 2 no debe declararse como migración completa de toda la API mientras existan rutas móviles fuera de Nest que no estén preservadas, enrutadas o deshabilitadas explícitamente.
+La Fase 2 cierra el slice definido en este documento, pero no declara migrada toda la API usada por la app móvil. La Fase 3 continúa esa migración únicamente del lado de NestJS.
